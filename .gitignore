@@ -34,3 +34,7 @@ docs/design/prototype/shot-*.png
 
 # Superpowers skill working files (local only)
 docs/superpowers/
+
+# Planning documents (local only)
+docs/PLAN.md
+docs/AUDIT.md
