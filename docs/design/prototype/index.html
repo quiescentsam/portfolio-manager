@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portfolio Manager: clickable prototype (demo data)</title>
+<style>
+  /* Light follows Direction C (dense pro). Dark follows Direction B (dark focus). */
+  html[data-theme="light"] {
+    --bg: #eef1f4; --surface: #ffffff; --line: #d5dbe3; --text: #1b2430; --muted: #556170;
+    --accent: #7c3aed; --accent-soft: #efe8ff; --gain: #0a6b3a; --loss: #a3210f; --side: #1b2430; --side-text: #cdd6e1; --side-strong: #ffffff; --side-on: #2e3b4c;
+    --focus: #b45309; --hero: #ffffff; --chart-fill: rgba(124,58,237,0.12); --warn-bg: #fff4d6; --warn-text: #5c4300; --err-bg: #fee4e2; --err-text: #8a1c10;
+  }
+  html[data-theme="dark"] {
+    --bg: #0b0f14; --surface: #131a22; --line: #222c38; --text: #e6edf5; --muted: #93a1b3;
+    --accent: #2dd4bf; --accent-soft: #123c3a; --gain: #34d399; --loss: #f87171; --side: #0b0f14; --side-text: #93a1b3; --side-strong: #e6edf5; --side-on: #1b2632;
+    --focus: #facc15; --hero: linear-gradient(135deg, #123c3a 0%, #131a22 60%); --chart-fill: rgba(45,212,191,0.18); --warn-bg: #3b2f00; --warn-text: #facc15; --err-bg: #3a1b1b; --err-text: #fecaca;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 13px; }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--surface); padding: 5px 10px; border-radius: 6px; }
+  button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  button.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 700; }
+  button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  input, select { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+  .demo { background: var(--warn-bg); color: var(--warn-text); text-align: center; padding: 4px; font-size: 12px; font-weight: 700; }
+  .shell { display: grid; grid-template-columns: 180px 1fr; min-height: calc(100vh - 24px); }
+  .shell.focus { grid-template-columns: 1fr; }
+  nav.side { background: var(--side); color: var(--side-text); padding: 12px 8px; }
+  nav.side .brand { color: var(--side-strong); font-weight: 700; padding: 6px 8px 14px; }
+  nav.side button { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: var(--side-text); padding: 6px 8px; border-radius: 6px; }
+  nav.side button.on { background: var(--side-on); color: var(--side-strong); font-weight: 700; }
+  .topbar { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .topbar .title { font-size: 16px; font-weight: 700; margin-right: 8px; }
+  .topbar .meta { color: var(--muted); }
+  .topbar .sp { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-bottom: 1px solid var(--line); }
+  .kpis > div { padding: 10px 14px; border-right: 1px solid var(--line); }
+  .kpis .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpis .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .gain { color: var(--gain); font-weight: 600; }
+  .loss { color: var(--loss); font-weight: 600; }
+  .muted { color: var(--muted); }
+  main { padding: 10px; }
+  .shell.focus main { padding: 22px 26px; }
+  .grid { display: grid; gap: 10px; grid-template-columns: 1.6fr 1fr; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
+  .shell.focus .panel { border-radius: 14px; }
+  .panel h3 { margin: 0; padding: 8px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .panel h3 .sp { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+  .panel .pad { padding: 10px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  th button { background: none; border: 0; padding: 0; font-weight: 600; color: var(--muted); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: var(--accent-soft); }
+  .num { text-align: right; }
+  .tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .alert { padding: 8px 10px; border-radius: 6px; margin: 8px 0; font-weight: 600; }
+  .alert.err { background: var(--err-bg); color: var(--err-text); }
+  .alert.info { background: var(--accent-soft); color: var(--text); font-weight: 400; }
+  .hero { background: var(--hero); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 12px; }
+  .big { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .shell.focus .big { font-size: 44px; }
+  .rng button { padding: 3px 7px; font-size: 12px; }
+  .drawer-back { position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 20; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: 420px; background: var(--surface); border-left: 1px solid var(--line); z-index: 21; overflow: auto; padding: 16px; box-shadow: -8px 0 24px rgba(0,0,0,0.2); }
+  .drawer label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 12px; }
+  .drawer .hint { color: var(--muted); font-size: 11px; font-weight: 400; }
+  .modal { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); width: 520px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; z-index: 30; padding: 12px; box-shadow: 0 12px 32px rgba(0,0,0,0.3); }
+  .placeholder { padding: 40px; text-align: center; color: var(--muted); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .legend { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); max-width: 560px; z-index: 40; }
+</style>
+</head>
+<body>
+<div class="demo">DEMO DATA: illustrative prototype. No real holdings, prices or strategies.</div>
+<div id="app"></div>
+
+<script>
+// ---------- Demo data (illustrative only) ----------
+const FX_USD_TO_CAD = 1.37; // demo rate
+
+const STRATEGIES = {
+  "Momentum":       { desc: "Simulated. Buys stocks the decision service favours; each buy is 10% of portfolio value.", positionPct: 10, universe: ["AAPL", "RY.TO"] },
+  "Dividend growth":{ desc: "Real holdings. Long-term income holdings; trades recorded by hand. Position size is a guide only.", positionPct: 5, universe: ["RY.TO"] },
+  "Index core":     { desc: "Real holdings. Broad market ETF held for the long term. Rebalancing is information only.", positionPct: 0, universe: ["VFV.TO"] }
+};
+
+const SECURITIES = {
+  "AAPL":  { name: "Apple Inc.", exch: "NASDAQ", ccy: "USD", type: "Stock", sector: "Technology", geo: "US", price: 285.10, day: -0.42, hi52: 288.60, lo52: 201.40 },
+  "RY.TO": { name: "Royal Bank of Canada", exch: "TSX", ccy: "CAD", type: "Stock", sector: "Financials", geo: "Canada", price: 187.43, day: 0.31, hi52: 191.02, lo52: 151.80 },
+  "VFV.TO":{ name: "Vanguard S&P 500 Index ETF", exch: "TSX", ccy: "CAD", type: "ETF", sector: "Diversified", geo: "US", price: 122.82, day: 0.88, hi52: 124.10, lo52: 96.55 }
+};
+
+// Each portfolio: one strategy, one kind, cash, and a starting value for the return calculation (demo).
+const PORTFOLIOS = {
+  "growth": { name: "Growth", kind: "Simulation", strategy: "Momentum",        cashCad: 182.40, startCad: 40000, start: "2026-01-01", benchPct: 11.2, trigger: "Schedule: daily after close" },
+  "income": { name: "Income", kind: "Real holdings", strategy: "Dividend growth", cashCad: 0,      startCad: 45000, start: "2024-03-15", benchPct: 14.9, trigger: "Event: price move beyond 3% in a day" },
+  "core":   { name: "Core index", kind: "Real holdings", strategy: "Index core",   cashCad: 0,      startCad: 35000, start: "2023-06-01", benchPct: 26.4, trigger: "Schedule: weekly, Fridays 16:30" }
+};
+const PORTFOLIO_IDS = Object.keys(PORTFOLIOS);
+
+// Positions: which portfolio holds each security, quantity and average cost (own currency).
+const POSITIONS = [
+  { sym: "AAPL",   pf: "growth", qty: 120, avg: 198.40 },
+  { sym: "RY.TO",  pf: "income", qty: 280, avg: 162.10 },
+  { sym: "VFV.TO", pf: "core",   qty: 340, avg: 107.35 }
+];
+
+const ACTIVITY = [
+  { date: "2026-11-28", pf: "growth", text: "Simulated buy AAPL x10 @ 281.90 USD", tag: "SIM" },
+  { date: "2026-11-15", pf: "income", text: "Dividend RY.TO", amount: "118.40 CAD" },
+  { date: "2026-10-30", pf: "core",   text: "Recorded buy VFV.TO x20 @ 120.11 CAD", tag: "BUY" }
+];
+const RANGES = { "1D": 24, "1W": 7, "1M": 30, "3M": 90, "YTD": 120, "1Y": 250, "5Y": 500, "All": 800 };
+
+// ---------- Deterministic demo series ----------
+function series(n, seed, base) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(base * (1 + 0.035 * Math.sin(i * 0.61 + seed) + 0.018 * Math.sin(i * 0.19 + seed * 2) + 0.0009 * i));
+  return out;
+}
+function priceSeries(sym, n) {
+  const s = SECURITIES[sym];
+  const arr = series(n, sym.length * 1.3, s.price * 0.97);
+  arr[arr.length - 1] = s.price;
+  return arr;
+}
+function volumeSeries(n, seed) { return series(n, seed, 1).map((_, i) => 0.6 + 0.4 * Math.abs(Math.sin(i * 1.7 + seed))); }
+
+// ---------- State ----------
+const state = {
+  view: "home",            // home | portfolio | security | strategies | planned
+  plannedName: "",
+  pf: "growth",            // selected portfolio for the portfolio view
+  mode: "standard",        // standard | focus
+  theme: "light",          // light | dark
+  hide: false,
+  range: "1M",
+  sort: { key: "valueCad", dir: -1 },
+  ccyView: "CAD",          // CAD | USD | Native
+  sym: "AAPL",
+  chartType: "line",
+  drawer: null,            // { side, sym, pf }
+  search: false,
+  searchQuery: ""
+};
+
+// ---------- Helpers ----------
+function num(n, d = 2) { return n.toLocaleString("en-CA", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function money(n, ccy) { return state.hide ? "•••" : `${num(n)} ${ccy}`; }
+function pct(n) { return (n >= 0 ? "+" : "−") + num(Math.abs(n)) + "%"; }
+function signClass(n) { return n >= 0 ? "gain" : "loss"; }
+function toCad(amount, ccy) { return ccy === "CAD" ? amount : amount * FX_USD_TO_CAD; }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function positionsFor(pf) {
+  return POSITIONS.filter(p => pf === "All" || p.pf === pf).map(p => {
+    const s = SECURITIES[p.sym];
+    const valueNative = p.qty * s.price;
+    const costNative = p.qty * p.avg;
+    const valueCad = toCad(valueNative, s.ccy);
+    const gainNative = valueNative - costNative;
+    return { ...p, ccy: s.ccy, name: s.name, exch: s.exch, price: s.price, day: s.day, type: s.type, sector: s.sector, geo: s.geo,
+      valueNative, costNative, valueCad, gainNative, gainCad: toCad(gainNative, s.ccy), dayCad: toCad(valueNative * s.day / 100, s.ccy) };
+  });
+}
+// Totals for one portfolio, or the combined view ("All").
+function totals(pf) {
+  const rows = positionsFor(pf);
+  const cash = pf === "All" ? Object.values(PORTFOLIOS).reduce((a, x) => a + x.cashCad, 0) : PORTFOLIOS[pf].cashCad;
+  const usd = rows.filter(r => r.ccy === "USD").reduce((a, r) => a + r.valueNative, 0);
+  const cadHoldings = rows.filter(r => r.ccy === "CAD").reduce((a, r) => a + r.valueNative, 0);
+  const valueCad = rows.reduce((a, r) => a + r.valueCad, 0);
+  const totalCad = valueCad + cash;
+  const dayCad = rows.reduce((a, r) => a + r.dayCad, 0);
+  const startCad = pf === "All" ? Object.values(PORTFOLIOS).reduce((a, x) => a + x.startCad, 0) : PORTFOLIOS[pf].startCad;
+  return { rows, usd, cad: cadHoldings, cash, totalCad, dayCad, dayPct: (dayCad / (totalCad - dayCad)) * 100,
+    returnPct: (totalCad / startCad - 1) * 100, startCad, holdingsCount: rows.length };
+}
+// Decisions and any simulated trades are shown with their source.
+
+// ---------- SVG charts ----------
+function lineChart(values, w, h, stroke, fill) {
+  const min = Math.min(...values), max = Math.max(...values), pad = (max - min) * 0.08 || 1;
+  const lo = min - pad, hi = max + pad;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - ((v - lo) / (hi - lo)) * h]);
+  const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Line chart, demo data, ${values.length} points">
+    <path d="${line} L${w},${h} L0,${h} Z" fill="${fill}"/><path d="${line}" fill="none" stroke="${stroke}" stroke-width="2.2"/></svg>`;
+}
+function candleChart(closes, w, h) {
+  const opens = closes.map((c, i) => (i ? closes[i - 1] : c));
+  const all = closes.flatMap((c, i) => [opens[i], c]);
+  const min = Math.min(...all) * 0.995, max = Math.max(...all) * 1.005;
+  const y = v => h - ((v - min) / (max - min)) * h;
+  const n = closes.length, bw = Math.max(2, (w / n) * 0.6);
+  const bars = closes.map((c, i) => {
+    const o = opens[i], hi = Math.max(o, c) * 1.004, lo = Math.min(o, c) * 0.996;
+    const x = (i + 0.5) * (w / n), col = c >= o ? "var(--gain)" : "var(--loss)";
+    return `<line x1="${x}" x2="${x}" y1="${y(hi)}" y2="${y(lo)}" stroke="${col}"/><rect x="${x - bw / 2}" y="${Math.min(y(o), y(c))}" width="${bw}" height="${Math.max(1, Math.abs(y(o) - y(c)))}" fill="${col}"/>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Candlestick chart, demo data">${bars}</svg>`;
+}
+function volumeChart(n, w, h, seed) {
+  const v = volumeSeries(n, seed), bw = (w / n) * 0.6;
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Volume, demo data">` +
+    v.map((x, i) => `<rect x="${(i + 0.2) * (w / n)}" y="${h - x * h}" width="${bw}" height="${x * h}" fill="var(--muted)" opacity="0.5"/>`).join("") + `</svg>`;
+}
+function movingAvg(values, k) {
+  return values.map((_, i) => i < k - 1 ? null : values.slice(i - k + 1, i + 1).reduce((a, b) => a + b, 0) / k);
+}
+function rangeButtons(current, action) {
+  return `<span class="rng" role="group" aria-label="Chart range">` + Object.keys(RANGES).map(r =>
+    `<button class="${r === current ? "on" : ""}" data-action="${action}" data-value="${r}" aria-pressed="${r === current}">${r}</button>`).join("") + `</span>`;
+}
+
+// ---------- Views ----------
+function kpiStrip(t) {
+  return `<div class="kpis" aria-label="Summary">
+    <div><div class="k">Total (CAD)</div><div class="v">${money(t.totalCad, "CAD")}</div></div>
+    <div><div class="k">Day</div><div class="v ${signClass(t.dayCad)}">${state.hide ? "•••" : `${num(t.dayCad)} CAD · ${pct(t.dayPct)}`}</div></div>
+    <div><div class="k">USD subtotal</div><div class="v">${money(t.usd, "USD")}</div></div>
+    <div><div class="k">CAD subtotal</div><div class="v">${money(t.cad + t.cash, "CAD")}</div></div>
+    <div><div class="k">Cash (CAD)</div><div class="v">${money(t.cash, "CAD")}</div></div>
+  </div>`;
+}
+function portfolioRow(id) {
+  const p = PORTFOLIOS[id], t = totals(id);
+  const simTag = p.kind === "Simulation" ? `<span class="tag">Simulated</span>` : `<span class="tag" style="background:var(--line);color:var(--text)">Recorded by you</span>`;
+  return `<tr class="click" data-action="open-portfolio" data-value="${id}" tabindex="0">
+    <td><strong>${esc(p.name)}</strong><div class="muted" style="font-size:11px">${esc(p.kind)}</div></td>
+    <td>${esc(p.strategy)} ${simTag}<div class="muted" style="font-size:11px">Trigger: ${esc(p.trigger)}</div></td>
+    <td class="num">${money(t.totalCad, "CAD")}</td>
+    <td class="num ${signClass(t.dayCad)}">${state.hide ? "•••" : pct(t.dayPct)}</td>
+    <td class="num ${signClass(t.returnPct)}">${state.hide ? "•••" : pct(t.returnPct)}</td>
+    <td class="num muted">${state.hide ? "•••" : pct(p.benchPct)}</td>
+    <td class="num">${t.holdingsCount}</td>
+  </tr>`;
+}
+function homeView() {
+  const t = totals("All");
+  const s = series(RANGES[state.range], 0.4, t.totalCad * 0.97);
+  s[s.length - 1] = t.totalCad;
+  const big = state.mode === "focus";
+  const combinedBench = 13.9;
+  const alloc = {};
+  t.rows.forEach(r => { const k = r.type === "ETF" ? "ETFs" : (r.geo === "Canada" ? "Canadian stocks" : "US stocks"); alloc[k] = (alloc[k] || 0) + r.valueCad; });
+  alloc["Cash"] = t.cash;
+  const allocRows = Object.entries(alloc).map(([k, v]) => `<div class="row"><span>${k}</span><span>${state.hide ? "•••" : (100 * v / t.totalCad).toFixed(1) + "%"}</span></div>`).join("");
+  return `
+    ${kpiStrip(t)}
+    <div class="grid">
+      <section>
+        <div class="panel"><h3>Portfolios <span class="sp"><button data-action="nav" data-value="strategies">Strategies</button></span></h3>
+          <table>
+            <thead><tr><th>Portfolio</th><th>Strategy</th><th class="num">Value (CAD)</th><th class="num">Day</th><th class="num">Return</th><th class="num">S&amp;P 500 (price-only)</th><th class="num">Holdings</th></tr></thead>
+            <tbody>${PORTFOLIO_IDS.map(portfolioRow).join("")}</tbody>
+          </table>
+          <div class="pad legend">Return is the demo return since each portfolio's start date. Combined benchmark comparison is planned; the S&amp;P 500 column is price-only and labelled as such.</div>
+        </div>
+        <div class="hero" style="${big ? "" : "padding:12px"}">
+          <div class="muted">Combined total (all portfolios) · as of 2026-12-01 close · benchmark ${pct(combinedBench)} (price-only, demo)</div>
+          <div class="big">${money(t.totalCad, "CAD")}</div>
+          <div class="${signClass(t.dayCad)}">${state.hide ? "•••" : `${pct(t.dayPct)} today`}</div>
+          <div style="margin:10px 0 4px">${rangeButtons(state.range, "range")}</div>
+          ${lineChart(s, 900, big ? 320 : 200, "var(--accent)", "var(--chart-fill)")}
+          <div class="legend">Demo series. Chart library: TradingView Lightweight Charts (to be integrated).</div>
+        </div>
+      </section>
+      <aside>
+        <div class="panel"><h3>Allocation (all portfolios)</h3><div class="pad">${allocRows}</div></div>
+        <div class="panel"><h3>Signals</h3><div class="pad"><div class="alert info">Decision service not configured. No signals are shown.</div></div></div>
+        <div class="panel"><h3>Recent activity</h3><div class="pad">
+          ${ACTIVITY.map(a => `<div class="row"><span>${a.date} · ${esc(PORTFOLIOS[a.pf].name)}: ${esc(a.text)}</span><span>${a.tag ? `<span class="tag">${a.tag}</span>` : esc(a.amount || "")}</span></div>`).join("")}
+        </div></div>
+      </aside>
+    </div>`;
+}
+
+function sortValue(r, key) {
+  switch (key) {
+    case "sym": return r.sym;
+    case "qty": return r.qty;
+    case "price": return r.price;
+    case "valueNative": return r.valueNative;
+    case "valueCad": return r.valueCad;
+    case "day": return r.day;
+    case "gainCad": return r.gainCad;
+    default: return 0;
+  }
+}
+function portfolioView() {
+  const id = state.pf, p = PORTFOLIOS[id], t = totals(id);
+  const rows = [...t.rows].sort((a, b) => {
+    const x = sortValue(a, state.sort.key), y = sortValue(b, state.sort.key);
+    return (x > y ? 1 : x < y ? -1 : 0) * state.sort.dir;
+  });
+  const sortBtn = (key, label, align) => `<th class="${align || ""}"><button data-action="sort" data-value="${key}">${label}${state.sort.key === key ? (state.sort.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
+  const body = rows.map(r => {
+    const valueCell = state.ccyView === "USD" ? money(r.valueNative / (r.ccy === "CAD" ? FX_USD_TO_CAD : 1), "USD")
+      : state.ccyView === "Native" ? money(r.valueNative, r.ccy) : money(r.valueCad, "CAD");
+    return `<tr>
+      <td><strong>${r.sym}</strong> <span class="muted">${esc(r.name)}</span></td>
+      <td><span class="tag">${r.ccy}</span></td>
+      <td class="num">${state.hide ? "•••" : num(r.qty, 0)}</td>
+      <td class="num">${state.hide ? "•••" : num(r.price)} ${r.ccy}</td>
+      <td class="num">${valueCell}</td>
+      <td class="num ${signClass(r.day)}">${state.hide ? "•••" : pct(r.day)}</td>
+      <td class="num ${signClass(r.gainCad)}">${state.hide ? "•••" : `${num(r.gainCad)} CAD`}</td>
+      <td class="num">
+        <button data-action="trade" data-side="BUY" data-value="${r.sym}" data-pf="${id}">Buy</button>
+        <button data-action="trade" data-side="SELL" data-value="${r.sym}" data-pf="${id}">Sell</button>
+      </td></tr>`;
+  }).join("");
+  const totalValueCell = state.ccyView === "USD" ? money(t.totalCad / FX_USD_TO_CAD, "USD")
+    : state.ccyView === "Native" ? `${money(t.usd, "USD")} + ${money(t.cad, "CAD")}` : money(t.totalCad, "CAD");
+  const pfOptions = PORTFOLIO_IDS.map(x => `<option value="${x}" ${x === id ? "selected" : ""}>${esc(PORTFOLIOS[x].name)}</option>`).join("");
+  const simNote = p.kind === "Simulation"
+    ? `<div class="alert info">Simulated portfolio. Trades come from the simulation, are labelled "Simulated", and never change real holdings.</div>`
+    : `<div class="alert info">Real holdings. Trades are recorded by you. Nothing is placed with a broker.</div>`;
+  return `
+    <div class="grid">
+      <section>
+        <div class="panel">
+          <h3>Portfolio
+            <span class="sp">
+              <label class="sr-only" for="pf">Portfolio</label>
+              <select id="pf" data-change="pf" style="width:auto">${pfOptions}</select>
+              <label class="sr-only" for="ccy">Currency view</label>
+              <select id="ccy" data-change="ccyView" style="width:auto">${["CAD", "USD", "Native"].map(c => `<option ${c === state.ccyView ? "selected" : ""}>${c}</option>`).join("")}</select>
+            </span></h3>
+          <div class="pad">
+            <div class="row"><span><strong style="font-size:15px">${esc(p.name)}</strong> <span class="muted">· ${esc(p.kind)}</span></span><strong>${totalValueCell}</strong></div>
+            <div class="row"><span class="muted">Cash (CAD)</span><span>${money(t.cash, "CAD")}</span></div>
+            <div class="row"><span class="muted">Return since ${p.start} (demo)</span><span class="${signClass(t.returnPct)}">${state.hide ? "•••" : pct(t.returnPct)}</span></div>
+          </div>
+          <table>
+            <thead><tr>${sortBtn("sym", "Security")}<th>Ccy</th>${sortBtn("qty", "Qty", "num")}${sortBtn("price", "Price", "num")}${sortBtn("valueNative", "Value", "num")}${sortBtn("day", "Day", "num")}${sortBtn("gainCad", "Gain (CAD)", "num")}<th class="num">Actions</th></tr></thead>
+            <tbody>${body || `<tr><td colspan="8" class="muted">No holdings in this portfolio yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+        ${simNote}
+      </section>
+      <aside>
+        <div class="panel"><h3>Strategy</h3><div class="pad">
+          <div class="row"><span>Name</span><span>${esc(p.strategy)}</span></div>
+          <div class="row"><span>Position size</span><span>${STRATEGIES[p.strategy].positionPct ? STRATEGIES[p.strategy].positionPct + "% of value per buy" : "Not applicable"}</span></div>
+          <div class="row"><span>Universe</span><span>${STRATEGIES[p.strategy].universe.join(", ")}</span></div>
+          <div class="row"><span>Trigger</span><span>${esc(p.trigger)}</span></div>
+          <div style="margin-top:10px"><button data-action="stub" data-value="Changing a trigger is planned (Phase 3). Prototype only.">Change trigger</button></div>
+          <p class="muted" style="margin:8px 0 0">${esc(STRATEGIES[p.strategy].desc)}</p>
+          <div style="margin-top:10px"><button data-action="stub" data-value="Changing a strategy is planned (Phase 3). Prototype only.">Change strategy</button></div>
+        </div></div>
+        <div class="panel"><h3>Activity</h3><div class="pad">
+          ${ACTIVITY.filter(a => a.pf === id).map(a => `<div class="row"><span>${a.date} · ${esc(a.text)}</span><span>${a.tag ? `<span class="tag">${a.tag}</span>` : esc(a.amount || "")}</span></div>`).join("") || `<span class="muted">No activity yet.</span>`}
+        </div></div>
+        <div class="panel"><h3>Signals</h3><div class="pad"><div class="alert info">Decision service not configured. Nothing is shown.</div></div></div>
+      </aside>
+    </div>`;
+}
+
+function strategiesView() {
+  const rows = Object.entries(STRATEGIES).map(([name, s]) => {
+    const users = PORTFOLIO_IDS.filter(id => PORTFOLIOS[id].strategy === name).map(id => esc(PORTFOLIOS[id].name)).join(", ") || "None";
+    return `<tr><td><strong>${esc(name)}</strong><div class="muted" style="font-size:11px">${esc(s.desc)}</div></td>
+      <td class="num">${s.positionPct ? s.positionPct + "%" : "n/a"}</td><td>${s.universe.join(", ")}</td><td>${users}</td></tr>`;
+  }).join("");
+  return `<div class="panel"><h3>Strategies <span class="sp"><button data-action="stub" data-value="Creating strategies is planned (Phase 3). Prototype only.">New strategy</button></span></h3>
+    <table><thead><tr><th>Strategy</th><th class="num">Position size</th><th>Universe</th><th>Used by</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="pad legend">A strategy is named settings. Each portfolio uses one. The app does not generate signals from strategies.</div></div>`;
+}
+
+function securityView() {
+  const s = SECURITIES[state.sym];
+  const n = 120;
+  const closes = priceSeries(state.sym, n);
+  const ma = movingAvg(closes, 20);
+  const pos = positionsFor("All").filter(p => p.sym === state.sym);
+  const chart = state.chartType === "candle" ? candleChart(closes.slice(-60), 900, 240) : lineChart(closes, 900, 240, "var(--accent)", "var(--chart-fill)");
+  const byPortfolio = pos.map(p => `<div class="row"><span>${esc(PORTFOLIOS[p.pf].name)} <span class="muted">(${esc(PORTFOLIOS[p.pf].kind)})</span></span><span>${num(p.qty, 0)} · ${money(p.valueNative, s.ccy)}</span></div>`).join("")
+    || `<div class="muted">No portfolio holds ${state.sym}.</div>`;
+  return `
+    <div class="hero">
+      <div class="muted">${esc(s.exch)} · ${s.ccy} · ${s.type} · ${esc(s.sector)}</div>
+      <div style="display:flex; gap:16px; align-items:baseline; flex-wrap:wrap">
+        <span class="big" style="font-size:24px">${state.sym} <span class="muted" style="font-size:14px">${esc(s.name)}</span></span>
+        <span class="big" style="font-size:24px">${num(s.price)} ${s.ccy}</span>
+        <span class="${signClass(s.day)}">${pct(s.day)} today</span>
+      </div>
+      <div style="margin-top:10px; display:flex; gap:6px; flex-wrap:wrap">
+        <button class="primary" data-action="trade" data-side="BUY" data-value="${state.sym}">Buy</button>
+        <button data-action="trade" data-side="SELL" data-value="${state.sym}">Sell</button>
+        <button data-action="stub" data-value="Watch: adds to a watchlist (prototype only)">Watch</button>
+        <button data-action="stub" data-value="Alert: prototype only. Alerts are planned in Phase 6.">Alert</button>
+        <button data-action="stub" data-value="Override: sets a dated price for valuation only. Prototype only.">Override price</button>
+      </div>
+    </div>
+    <div class="grid">
+      <section>
+        <div class="panel">
+          <h3>Price <span class="sp">${rangeButtons(state.range, "range")}
+            <button class="${state.chartType === "line" ? "on" : ""}" data-action="chart" data-value="line">Line</button>
+            <button class="${state.chartType === "candle" ? "on" : ""}" data-action="chart" data-value="candle">Candles</button></span></h3>
+          <div class="pad">${chart}${volumeChart(state.chartType === "candle" ? 60 : n, 900, 60, state.sym.length)}
+            <div class="legend">${state.chartType === "candle" ? "Candles: last 60 sessions. " : ""}20-day moving average: ${ma[ma.length - 1] ? num(ma[ma.length - 1]) : "—"} ${s.ccy}. Demo data.</div>
+          </div>
+        </div>
+      </section>
+      <aside>
+        <div class="panel"><h3>Held in portfolios</h3><div class="pad">${byPortfolio}</div></div>
+        <div class="panel"><h3>Key statistics</h3><div class="pad">
+          <div class="row"><span>52-week high</span><span>${num(s.hi52)} ${s.ccy}</span></div>
+          <div class="row"><span>52-week low</span><span>${num(s.lo52)} ${s.ccy}</span></div>
+          <div class="row"><span>Dividend yield</span><span class="muted">Not available (demo)</span></div>
+        </div></div>
+        <div class="panel"><h3>Signals</h3><div class="pad"><div class="alert info">Decision service not configured. Nothing is shown.</div></div></div>
+      </aside>
+    </div>`;
+}
+
+function plannedView(name) {
+  return `<div class="panel"><div class="placeholder"><strong>${esc(name)}</strong><br/>Planned. Not in this prototype. See docs/PLAN.md for the phase.</div></div>`;
+}
+
+// ---------- Trade panel ----------
+function drawerHtml() {
+  const d = state.drawer;
+  const s = SECURITIES[d.sym];
+  const pfOpts = PORTFOLIO_IDS.map(x => `<option value="${x}" ${x === d.pf ? "selected" : ""}>${esc(PORTFOLIOS[x].name)} (${PORTFOLIOS[x].kind})</option>`).join("");
+  const symOpts = Object.keys(SECURITIES).map(x => `<option ${x === d.sym ? "selected" : ""}>${x}</option>`).join("");
+  const fxNeeded = s.ccy !== "CAD";
+  const simWarn = PORTFOLIOS[d.pf].kind === "Simulation" ? `<div class="alert info">This portfolio is simulated. Use the simulation for trades here; a recorded trade would be labelled as yours.</div>` : "";
+  return `
+    <div class="drawer-back" data-action="close-drawer"></div>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+      <div style="display:flex; align-items:center; gap:8px">
+        <h2 id="dlg-title" style="margin:0; font-size:16px">${d.side === "BUY" ? "Record a buy" : "Record a sell"}</h2>
+        <button class="ghost" style="margin-left:auto" data-action="close-drawer" aria-label="Close">Close</button>
+      </div>
+      <div class="muted" style="font-size:12px; margin-top:4px">Records only. Nothing is placed with a broker.</div>
+      <div style="display:flex; gap:6px; margin-top:12px">
+        <button class="${d.side === "BUY" ? "primary" : ""}" data-action="side" data-value="BUY">Buy</button>
+        <button class="${d.side === "SELL" ? "primary" : ""}" data-action="side" data-value="SELL">Sell</button>
+      </div>
+      ${simWarn}
+      <label for="t-pf">Portfolio</label>
+      <select id="t-pf" data-input="trade" data-change="trade-pf">${pfOpts}</select>
+      <label for="t-sym">Security</label>
+      <select id="t-sym" data-input="trade" data-change="trade-sym">${symOpts}</select>
+      <label for="t-date">Date <span class="hint">prices and FX pre-filled for this date</span></label>
+      <input id="t-date" type="date" value="2026-12-01" data-input="trade" />
+      <label for="t-qty">Quantity</label>
+      <input id="t-qty" type="number" min="0" step="any" value="10" data-input="trade" />
+      <label for="t-price">Price (${s.ccy}) <span class="hint">pre-filled: market close. Edit to use your actual fill.</span></label>
+      <div style="display:flex; gap:6px"><input id="t-price" type="number" min="0" step="any" value="${s.price}" data-input="trade" />
+        <button data-action="reset-price">Use market</button></div>
+      <label for="t-fee">Fees (${s.ccy})</label>
+      <input id="t-fee" type="number" min="0" step="any" value="0" data-input="trade" />
+      <label for="t-tccy">Trade currency</label>
+      <input id="t-tccy" value="${s.ccy}" disabled />
+      ${fxNeeded ? `<label for="t-fx">FX rate to CAD <span class="hint">pre-filled: demo rate. Stored with the transaction; refreshes never change it.</span></label>
+      <input id="t-fx" type="number" min="0" step="any" value="${FX_USD_TO_CAD}" data-input="trade" />` : ""}
+      <label for="t-notes">Notes</label>
+      <input id="t-notes" placeholder="Optional" data-input="trade" />
+      <div id="t-preview" class="panel" style="margin-top:14px" aria-live="polite"></div>
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <button class="primary" data-action="review" id="t-review">Review and save</button>
+        <button data-action="close-drawer">Cancel</button>
+      </div>
+      <div id="t-msg" class="alert info" style="display:none" role="status"></div>
+    </aside>`;
+}
+function tradeInputs() {
+  const g = id => document.getElementById(id);
+  const d = state.drawer;
+  const sym = g("t-sym") ? g("t-sym").value : d.sym;
+  const s = SECURITIES[sym];
+  const pf = g("t-pf") ? g("t-pf").value : d.pf;
+  const qty = parseFloat(g("t-qty")?.value) || 0;
+  const price = parseFloat(g("t-price")?.value) || 0;
+  const fee = parseFloat(g("t-fee")?.value) || 0;
+  const fx = g("t-fx") ? parseFloat(g("t-fx").value) || 1 : 1;
+  const date = g("t-date") ? g("t-date").value : "2026-12-01";
+  const pos = POSITIONS.find(p => p.sym === sym && p.pf === pf);
+  const held = pos ? pos.qty : 0;
+  return { sym, s, pf, qty, price, fee, fx, date, held, pos, side: d.side };
+}
+function previewHtml() {
+  const t = tradeInputs();
+  const cashAvail = PORTFOLIOS[t.pf].cashCad;
+  const errors = [];
+  let after;
+  if (t.side === "BUY") {
+    const costCad = toCad(t.qty * t.price + t.fee, t.s.ccy) * (t.s.ccy === "CAD" ? 1 : t.fx / FX_USD_TO_CAD);
+    if (t.qty <= 0 || t.price <= 0) errors.push("Enter a quantity and price above zero.");
+    if (costCad > cashAvail + 0.005) errors.push(`Insufficient cash in ${PORTFOLIOS[t.pf].name}: need ${num(costCad)} CAD, have ${num(cashAvail)} CAD.`);
+    const newQty = t.held + t.qty;
+    const oldAvg = t.pos ? t.pos.avg : 0;
+    const newAvg = newQty ? (t.held * oldAvg + t.qty * t.price + t.fee) / newQty : 0;
+    after = { qty: newQty, cash: cashAvail - costCad, basis: newAvg * newQty, realized: null };
+  } else {
+    if (t.qty > t.held + 1e-9) errors.push(`${PORTFOLIOS[t.pf].name} holds ${num(t.held, 0)} ${t.sym} on ${t.date}. You cannot sell ${num(t.qty, 0)}.`);
+    const proceeds = t.qty * t.price - t.fee;
+    const realized = (t.price - (t.pos ? t.pos.avg : 0)) * t.qty - t.fee;
+    after = { qty: Math.max(0, t.held - t.qty), cash: cashAvail + toCad(proceeds, t.s.ccy), basis: null, realized };
+  }
+  if (errors.length) return errors.map(e => `<div class="alert err">${esc(e)}</div>`).join("");
+  const row = (k, v, cls = "") => `<div class="row"><span>${k}</span><span class="${cls}">${v}</span></div>`;
+  return `<div class="pad">
+    <strong>Preview of effect</strong>
+    ${row("Quantity after", num(after.qty, 0) + " " + t.sym)}
+    ${row("Cash in " + PORTFOLIOS[t.pf].name + " after", money(after.cash, "CAD"))}
+    ${after.basis !== null ? row("Cost basis after", money(after.basis, t.s.ccy)) : ""}
+    ${t.side === "SELL" ? row("Realized gain", money(after.realized, t.s.ccy), signClass(after.realized)) : ""}
+    <div class="legend">Average cost includes fees. Backdated trades recalculate later history.</div>
+  </div>`;
+}
+function refreshPreview() {
+  const el = document.getElementById("t-preview");
+  if (!el) return;
+  const html = previewHtml();
+  el.innerHTML = html;
+  const rv = document.getElementById("t-review");
+  if (rv) rv.disabled = html.includes("alert err");
+}
+
+// ---------- Search ----------
+function searchHtml() {
+  const q = state.searchQuery.toLowerCase();
+  const hits = Object.keys(SECURITIES).filter(s => s.toLowerCase().includes(q) || SECURITIES[s].name.toLowerCase().includes(q));
+  return `<div class="modal" role="dialog" aria-modal="true" aria-label="Search">
+    <input id="q" placeholder="Search symbols or names (demo list)" value="${esc(state.searchQuery)}" data-input="search" />
+    <div style="margin-top:8px">${hits.map(s => `<div class="row"><span><strong>${s}</strong> ${esc(SECURITIES[s].name)}</span><span><button data-action="open-security" data-value="${s}">Open</button></span></div>`).join("") || `<div class="muted">No match. Demo list only.</div>`}</div>
+    <div class="legend">Enter opens the first match. Esc closes. Live search needs a securities search provider (Phase 2).</div>
+  </div>`;
+}
+
+// ---------- Shell ----------
+const NAV = [
+  ["home", "Home"], ["portfolio", "Portfolios"], ["strategies", "Strategies"], ["security", "Security"],
+  ["planned:Activity", "Activity"], ["planned:Watchlists", "Watchlists"], ["planned:Performance", "Performance"],
+  ["planned:Compare", "Compare"], ["planned:Allocation", "Allocation"], ["planned:Income", "Income"],
+  ["planned:Reports", "Reports"], ["planned:Alerts", "Alerts"], ["planned:Settings", "Settings"]
+];
+function render() {
+  document.documentElement.setAttribute("data-theme", state.theme);
+  const focus = state.mode === "focus";
+  let content;
+  if (state.view === "home") content = homeView();
+  else if (state.view === "portfolio") content = portfolioView();
+  else if (state.view === "strategies") content = strategiesView();
+  else if (state.view === "security") content = securityView();
+  else content = plannedView(state.plannedName);
+  const title = { home: "Home", portfolio: PORTFOLIOS[state.pf].name, strategies: "Strategies", security: state.sym, planned: state.plannedName }[state.view];
+  const isOn = k => (k === "home" && state.view === "home") || (k === "portfolio" && state.view === "portfolio") ||
+    (k === "strategies" && state.view === "strategies") || (k === "security" && state.view === "security") ||
+    (k.startsWith("planned:") && state.view === "planned" && state.plannedName === k.slice(8));
+  const nav = NAV.map(([k, label]) => {
+    const on = isOn(k);
+    return `<button class="${on ? "on" : ""}" data-action="${k.startsWith("planned:") ? "planned" : "nav"}" data-value="${k.startsWith("planned:") ? label : k}" ${on ? 'aria-current="page"' : ""}>${label}</button>`;
+  }).join("");
+  document.getElementById("app").innerHTML = `
+    <div class="shell ${focus ? "focus" : ""}">
+      ${focus ? "" : `<nav class="side" aria-label="Primary"><div class="brand">Portfolio Mgr</div>${nav}</nav>`}
+      <div>
+        <div class="topbar">
+          <span class="title">${esc(title)}</span>
+          <span class="meta">${state.view === "home" ? "All portfolios · Base CAD" : "Base CAD"} · as of 2026-12-01 close</span>
+          <span class="sp">
+            <button data-action="search">Search ⌘K</button>
+            ${focus ? `<button data-action="mode" data-value="standard">Standard view</button>` : `<button data-action="mode" data-value="focus">Focus view</button>`}
+            <button class="${state.theme === "light" ? "on" : ""}" data-action="theme" data-value="light" aria-pressed="${state.theme === "light"}">Light</button>
+            <button class="${state.theme === "dark" ? "on" : ""}" data-action="theme" data-value="dark" aria-pressed="${state.theme === "dark"}">Dark</button>
+            <button data-action="hide" aria-pressed="${state.hide}">${state.hide ? "Show amounts" : "Hide amounts"}</button>
+          </span>
+        </div>
+        <main>${content}</main>
+      </div>
+    </div>
+    ${state.search ? searchHtml() : ""}
+    ${state.drawer ? drawerHtml() : ""}`;
+  if (state.drawer) refreshPreview();
+  if (state.search) { const q = document.getElementById("q"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+}
+
+function toast(text) {
+  const note = document.createElement("div");
+  note.className = "alert info toast";
+  note.setAttribute("role", "status");
+  note.textContent = text;
+  document.body.appendChild(note);
+  setTimeout(() => note.remove(), 3500);
+}
+
+// ---------- Events (delegated) ----------
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action, v = el.dataset.value;
+  switch (a) {
+    case "nav": state.view = v; state.drawer = null; break;
+    case "planned": state.view = "planned"; state.plannedName = v; break;
+    case "open-portfolio": state.view = "portfolio"; state.pf = v; break;
+    case "range": state.range = v; break;
+    case "chart": state.chartType = v; break;
+    case "mode": state.mode = v; break;
+    case "theme": state.theme = v; break;
+    case "hide": state.hide = !state.hide; break;
+    case "search": state.search = true; state.searchQuery = ""; break;
+    case "open-security": state.view = "security"; state.sym = v; state.search = false; state.drawer = null; break;
+    case "sort": state.sort = state.sort.key === v ? { key: v, dir: -state.sort.dir } : { key: v, dir: v === "sym" ? 1 : -1 }; break;
+    case "trade": state.drawer = { side: el.dataset.side, sym: v, pf: el.dataset.pf || (POSITIONS.find(p => p.sym === v)?.pf || state.pf) }; break;
+    case "side": if (state.drawer) state.drawer.side = v; break;
+    case "close-drawer": state.drawer = null; break;
+    case "reset-price": { const s = SECURITIES[tradeInputs().sym]; document.getElementById("t-price").value = s.price; refreshPreview(); return; }
+    case "review": {
+      const t = tradeInputs();
+      if (previewHtml().includes("alert err")) return;
+      const msg = document.getElementById("t-msg");
+      msg.style.display = "block";
+      msg.textContent = `Prototype only: ${t.side} ${num(t.qty, 0)} ${t.sym} would be recorded in ${PORTFOLIOS[t.pf].name} on ${t.date}. Nothing was saved.`;
+      return;
+    }
+    case "stub": toast(v); return;
+    default: break;
+  }
+  render();
+});
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.dataset.change === "pf") { state.pf = el.value; render(); }
+  else if (el.dataset.change === "ccyView") { state.ccyView = el.value; render(); }
+  else if (el.dataset.change === "trade-pf") { refreshPreview(); }
+  else if (el.dataset.change === "trade-sym") { const s = SECURITIES[el.value]; const p = document.getElementById("t-price"); if (p) p.value = s.price; refreshPreview(); }
+});
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (el.dataset.input === "trade") refreshPreview();
+  if (el.dataset.input === "search") { state.searchQuery = el.value; const pos = el.selectionStart; render(); const q = document.getElementById("q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }
+});
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); state.search = true; state.searchQuery = ""; render(); }
+  if (e.key === "Escape") { if (state.search) { state.search = false; render(); } else if (state.drawer) { state.drawer = null; render(); } }
+  if (e.key === "Enter" && state.search) { const first = document.querySelector(".modal [data-action=open-security]"); if (first) first.click(); }
+});
+render();
+</script>
+</body>
+</html>
