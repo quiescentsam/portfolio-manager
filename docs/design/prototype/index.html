@@ -275,8 +275,52 @@ function triggerPicker(id) {
     '<label for="tr-type">Trigger type</label><select id="tr-type" data-change="tr-type">' +
     TRIGGER_TYPES.map(([k, l]) => '<option value="' + k + '"' + (k === d.type ? " selected" : "") + '>' + esc(l) + '</option>').join("") +
     '</select><div style="margin-top:8px">' + triggerFields(d) + '</div>' + note +
-    '<div style="margin-top:10px; display:flex; gap:6px"><button class="primary" data-action="save-trigger" data-value="' + id + '">Save trigger</button></div>' +
+    '<div style="margin-top:10px; display:flex; gap:6px"><button class="primary" data-action="save-trigger" data-value="' + id + '">Save trigger as copy</button></div>' +
     '</div></div>';
+}
+
+// ---------- Lineage: changes create a copy, originals stay as they are ----------
+function forkPortfolio(srcId, change) {
+  const src = PORTFOLIOS[srcId];
+  const t = totals(srcId);
+  const id = "copy" + (PORTFOLIO_IDS.length + 1);
+  const changed = change.strategy ? "strategy " + src.strategy + " → " + change.strategy
+    : "trigger " + triggerLabel(src.trigger) + " → " + triggerLabel(change.trigger);
+  PORTFOLIOS[id] = {
+    name: src.name + " (copy)", kind: "Simulation", strategy: change.strategy || src.strategy,
+    cashCad: src.cashCad, startCad: t.totalCad, start: "2026-12-01", benchPct: null,
+    trigger: change.trigger || src.trigger, lastFired: "Never (demo)",
+    parent: srcId, forkedOn: "2026-12-01", changed,
+    note: src.kind === "Real holdings" ? "What-if copy of real holdings, simulated from the change date. The original holdings are unchanged." : "Copy with one changed setting. The original is unchanged."
+  };
+  POSITIONS.filter(x => x.pf === srcId).forEach(x => POSITIONS.push({ ...x, pf: id }));
+  PORTFOLIO_IDS.push(id);
+  return id;
+}
+function rootOf(id) { while (PORTFOLIOS[id].parent) id = PORTFOLIOS[id].parent; return id; }
+function familyOf(id) { const r = rootOf(id); return PORTFOLIO_IDS.filter(x => rootOf(x) === r); }
+function lineageBanner(id) {
+  const p = PORTFOLIOS[id];
+  if (!p.parent) return "";
+  return '<div class="alert info">Copy of ' + esc(PORTFOLIOS[p.parent].name) + ', made ' + esc(p.forkedOn) + ' to change ' + esc(p.changed) + '. ' + esc(p.note) + ' ' +
+    '<button data-action="open-portfolio" data-value="' + p.parent + '">Open original</button></div>';
+}
+function comparePanel(id) {
+  const fam = familyOf(id);
+  if (fam.length < 2) return "";
+  const rows = [
+    ["Kind", x => esc(PORTFOLIOS[x].kind)],
+    ["Strategy", x => esc(PORTFOLIOS[x].strategy)],
+    ["Trigger", x => esc(triggerLabel(PORTFOLIOS[x].trigger))],
+    ["Total (CAD)", x => money(totals(x).totalCad, "CAD")],
+    ["Return since start", x => state.hide ? "•••" : pct(totals(x).returnPct)],
+    ["Cash (CAD)", x => money(PORTFOLIOS[x].cashCad, "CAD")],
+    ["Holdings", x => totals(x).holdingsCount]
+  ];
+  return '<div class="panel"><h3>Compare: this portfolio and its copies</h3><table>' +
+    '<thead><tr><th>Measure</th>' + fam.map(x => '<th class="num">' + esc(PORTFOLIOS[x].name) + (x === id ? ' (this)' : '') + '</th>').join("") + '</tr></thead><tbody>' +
+    rows.map(([label, f]) => '<tr><td class="muted">' + label + '</td>' + fam.map(x => '<td class="num">' + f(x) + '</td>').join("") + '</tr>').join("") +
+    '</tbody></table><div class="pad legend">Copies start from the change date, so returns are compared from that date. Demo values.</div></div>';
 }
 
 // ---------- Views ----------
@@ -293,7 +337,7 @@ function portfolioRow(id) {
   const p = PORTFOLIOS[id], t = totals(id);
   const simTag = p.kind === "Simulation" ? `<span class="tag">Simulated</span>` : `<span class="tag" style="background:var(--line);color:var(--text)">Recorded by you</span>`;
   return `<tr class="click" data-action="open-portfolio" data-value="${id}" tabindex="0">
-    <td><strong>${esc(p.name)}</strong><div class="muted" style="font-size:11px">${esc(p.kind)}</div></td>
+    <td><strong>${esc(p.name)}</strong><div class="muted" style="font-size:11px">${esc(p.kind)}${p.parent ? " · copy of " + esc(PORTFOLIOS[p.parent].name) : ""}</div></td>
     <td>${esc(p.strategy)} ${simTag}<div class="muted" style="font-size:11px">Trigger: ${esc(triggerLabel(p.trigger))}</div></td>
     <td class="num">${money(t.totalCad, "CAD")}</td>
     <td class="num ${signClass(t.dayCad)}">${state.hide ? "•••" : pct(t.dayPct)}</td>
@@ -405,8 +449,10 @@ function portfolioView() {
           </table>
         </div>
         ${simNote}
+        ${comparePanel(id)}
       </section>
       <aside>
+        ${lineageBanner(id)}
         ${triggerPicker(id)}
         <div class="panel"><h3>Strategy</h3><div class="pad">
           <div class="row"><span>Name</span><span>${esc(p.strategy)}</span></div>
@@ -414,7 +460,9 @@ function portfolioView() {
           <div class="row"><span>Universe</span><span>${STRATEGIES[p.strategy].universe.join(", ")}</span></div>
           <div class="row"><span>Trigger</span><span>${esc(triggerLabel(p.trigger))}</span></div>
           <p class="muted" style="margin:8px 0 0">${esc(STRATEGIES[p.strategy].desc)}</p>
-          <div style="margin-top:10px"><button data-action="stub" data-value="Changing a strategy is planned (Phase 3). Prototype only.">Change strategy</button></div>
+          <label for="st-new">Change strategy</label><select id="st-new">${Object.keys(STRATEGIES).map(x => '<option' + (x === p.strategy ? " selected" : "") + '>' + esc(x) + '</option>').join("")}</select>
+          <div class="legend">Saving creates a copy with the new strategy. The original is unchanged.</div>
+          <div style="margin-top:8px"><button class="primary" data-action="save-strategy" data-value="${id}">Save as copy</button></div>
         </div></div>
         <div class="panel"><h3>Activity</h3><div class="pad">
           ${ACTIVITY.filter(a => a.pf === id).map(a => `<div class="row"><span>${a.date} · ${esc(a.text)}</span><span>${a.tag ? `<span class="tag">${a.tag}</span>` : esc(a.amount || "")}</span></div>`).join("") || `<span class="muted">No activity yet.</span>`}
@@ -634,7 +682,7 @@ function newTriggerDrawer() {
     '<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="nt-title">' +
     '<div style="display:flex; align-items:center; gap:8px"><h2 id="nt-title" style="margin:0; font-size:16px">New trigger</h2>' +
     '<button class="ghost" style="margin-left:auto" data-action="close-nt" aria-label="Close">Close</button></div>' +
-    '<div class="muted" style="font-size:12px; margin-top:4px">Each portfolio has one trigger. Saving replaces the portfolio’s current trigger.</div>' +
+    '<div class="muted" style="font-size:12px; margin-top:4px">Each portfolio has one trigger. Saving creates a copy with this trigger; the original is unchanged.</div>' +
     '<label for="nt-pf">Apply to portfolio</label><select id="nt-pf" data-change="nt-pf">' + pfOpts + '</select>' +
     '<div id="nt-current" class="legend">Replaces: ' + esc(triggerLabel(PORTFOLIOS[pf0].trigger)) + '</div>' +
     '<label for="nt-type">Trigger type</label><select id="nt-type" data-change="nt-type">' +
@@ -731,8 +779,9 @@ document.addEventListener("click", e => {
       if (d.type === "weekly") { next.day = read("tr-day").value; next.time = read("tr-time").value || "16:30"; }
       if (d.type === "price") next.pct = parseFloat(read("tr-pct").value) || 3;
       if (d.type === "webhook") next.description = read("tr-desc").value.trim();
-      PORTFOLIOS[v].trigger = next; state.trDraft = null;
-      toast("Trigger saved for " + PORTFOLIOS[v].name + " (prototype only, not stored).");
+      state.trDraft = null;
+      state.pf = forkPortfolio(v, { trigger: next });
+      toast("Created a copy with the new trigger. The original is unchanged.");
       break;
     }
     case "range": state.range = v; break;
@@ -767,9 +816,10 @@ document.addEventListener("click", e => {
       if (ttype === "weekly") { trig.day = g("tr-day").value; trig.time = g("tr-time").value || "16:30"; }
       if (ttype === "price") trig.pct = parseFloat(g("tr-pct").value) || 3;
       if (ttype === "webhook") trig.description = g("tr-desc").value.trim();
-      PORTFOLIOS[pf].trigger = trig;
       state.newTrig = false;
-      toast("Trigger set for " + PORTFOLIOS[pf].name + " (prototype only, not stored).");
+      state.view = "portfolio";
+      state.pf = forkPortfolio(pf, { trigger: trig });
+      toast("Created a copy with the new trigger. The original is unchanged.");
       break;
     }
     case "close-np": state.newPf = false; state.npError = null; break;
@@ -797,6 +847,13 @@ document.addEventListener("click", e => {
       PORTFOLIO_IDS.push(id);
       state.newPf = false; state.npError = null; state.view = "portfolio"; state.pf = id;
       toast("Created " + name + " for this prototype session only.");
+      break;
+    }
+    case "save-strategy": {
+      const next = document.getElementById("st-new").value;
+      if (next === PORTFOLIOS[v].strategy) { toast("Pick a different strategy to create a copy."); break; }
+      state.pf = forkPortfolio(v, { strategy: next });
+      toast("Created a copy with strategy " + next + ". The original is unchanged.");
       break;
     }
     case "stub": toast(v); return;
