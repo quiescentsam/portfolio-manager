@@ -154,6 +154,7 @@ const state = {
   searchQuery: "",
   trDraft: null,           // trigger picker draft: { pf, type, ... }
   newPf: false,            // new portfolio panel open
+  newTrig: false,          // new trigger panel open
   npError: null            // validation message in the new portfolio panel
 };
 
@@ -489,7 +490,7 @@ function triggersView() {
       '<td>' + esc(triggerLabel(p.trigger)) + '</td><td class="muted">' + esc(p.lastFired) + '</td>' +
       '<td class="num"><button data-action="open-portfolio" data-value="' + id + '">Edit trigger</button></td></tr>';
   }).join("");
-  return '<div class="panel"><h3>Triggers</h3>' +
+  return '<div class="panel"><h3>Triggers <span class="sp"><button class="primary" data-action="new-trig">New trigger</button></span></h3>' +
     '<table><thead><tr><th>Portfolio</th><th>Trigger</th><th>Last fired</th><th class="num">Action</th></tr></thead><tbody>' + rows + '</tbody></table>' +
     '<div class="pad legend">Each portfolio has one trigger. Event triggers that need price or signal data run as simulations until those providers are connected. Webhook triggers only accept calls from local callers.</div></div>';
 }
@@ -624,6 +625,25 @@ function newPortfolioDrawer() {
     '</aside>';
 }
 
+// ---------- New trigger ----------
+function newTriggerDrawer() {
+  const pfOpts = PORTFOLIO_IDS.map(x => '<option value="' + x + '">' + esc(PORTFOLIOS[x].name) + ' (' + esc(PORTFOLIOS[x].kind) + ')</option>').join("");
+  const ttype = "daily";
+  const pf0 = PORTFOLIO_IDS[0];
+  return '<div class="drawer-back" data-action="close-nt"></div>' +
+    '<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="nt-title">' +
+    '<div style="display:flex; align-items:center; gap:8px"><h2 id="nt-title" style="margin:0; font-size:16px">New trigger</h2>' +
+    '<button class="ghost" style="margin-left:auto" data-action="close-nt" aria-label="Close">Close</button></div>' +
+    '<div class="muted" style="font-size:12px; margin-top:4px">Each portfolio has one trigger. Saving replaces the portfolio’s current trigger.</div>' +
+    '<label for="nt-pf">Apply to portfolio</label><select id="nt-pf" data-change="nt-pf">' + pfOpts + '</select>' +
+    '<div id="nt-current" class="legend">Replaces: ' + esc(triggerLabel(PORTFOLIOS[pf0].trigger)) + '</div>' +
+    '<label for="nt-type">Trigger type</label><select id="nt-type" data-change="nt-type">' +
+      TRIGGER_TYPES.map(([k, l]) => '<option value="' + k + '"' + (k === ttype ? " selected" : "") + '>' + esc(l) + '</option>').join("") + '</select>' +
+    '<div id="nt-fields" style="margin-top:8px">' + triggerFields(defaultTrigger(ttype)) + '</div>' +
+    '<div style="display:flex; gap:8px; margin-top:14px"><button class="primary" data-action="nt-save">Save trigger</button><button data-action="close-nt">Cancel</button></div>' +
+    '</aside>';
+}
+
 // ---------- Search ----------
 function searchHtml() {
   const q = state.searchQuery.toLowerCase();
@@ -680,7 +700,8 @@ function render() {
     </div>
     ${state.search ? searchHtml() : ""}
     ${state.drawer ? drawerHtml() : ""}
-    ${state.newPf ? newPortfolioDrawer() : ""}`;
+    ${state.newPf ? newPortfolioDrawer() : ""}
+    ${state.newTrig ? newTriggerDrawer() : ""}`;
   if (state.drawer) refreshPreview();
   if (state.search) { const q = document.getElementById("q"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
 }
@@ -735,6 +756,22 @@ document.addEventListener("click", e => {
       return;
     }
     case "new-pf": state.newPf = true; state.npError = null; break;
+    case "new-trig": state.newTrig = true; break;
+    case "close-nt": state.newTrig = false; break;
+    case "nt-save": {
+      const g = id => document.getElementById(id);
+      const pf = g("nt-pf").value;
+      const ttype = g("nt-type").value;
+      const trig = { type: ttype };
+      if (ttype === "daily") trig.time = g("tr-time").value || "16:30";
+      if (ttype === "weekly") { trig.day = g("tr-day").value; trig.time = g("tr-time").value || "16:30"; }
+      if (ttype === "price") trig.pct = parseFloat(g("tr-pct").value) || 3;
+      if (ttype === "webhook") trig.description = g("tr-desc").value.trim();
+      PORTFOLIOS[pf].trigger = trig;
+      state.newTrig = false;
+      toast("Trigger set for " + PORTFOLIOS[pf].name + " (prototype only, not stored).");
+      break;
+    }
     case "close-np": state.newPf = false; state.npError = null; break;
     case "np-save": {
       const g = id => document.getElementById(id);
@@ -777,6 +814,8 @@ document.addEventListener("change", e => {
     document.getElementById("np-end-row").style.display = sim ? "" : "none";
     document.getElementById("np-kind-note").textContent = sim ? "Simulated: the trigger runs a simulated step." : "Real holdings: you record trades yourself. The trigger prompts a review.";
   }
+  else if (el.dataset.change === "nt-pf") { document.getElementById("nt-current").textContent = "Replaces: " + triggerLabel(PORTFOLIOS[el.value].trigger); }
+  else if (el.dataset.change === "nt-type") { document.getElementById("nt-fields").innerHTML = triggerFields(defaultTrigger(el.value)); }
   else if (el.dataset.change === "np-trigger-type") { document.getElementById("np-trigger-fields").innerHTML = triggerFields(defaultTrigger(el.value)); }
   else if (el.dataset.change === "tr-type") { state.trDraft = { pf: state.pf, ...defaultTrigger(el.value) }; render(); }
   else if (el.dataset.change === "trade-sym") { const s = SECURITIES[el.value]; const p = document.getElementById("t-price"); if (p) p.value = s.price; refreshPreview(); }
@@ -788,7 +827,7 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); state.search = true; state.searchQuery = ""; render(); }
-  if (e.key === "Escape") { if (state.search) { state.search = false; render(); } else if (state.newPf) { state.newPf = false; render(); } else if (state.drawer) { state.drawer = null; render(); } }
+  if (e.key === "Escape") { if (state.search) { state.search = false; render(); } else if (state.newPf) { state.newPf = false; render(); } else if (state.newTrig) { state.newTrig = false; render(); } else if (state.drawer) { state.drawer = null; render(); } }
   if (e.key === "Enter" && state.search) { const first = document.querySelector(".modal [data-action=open-security]"); if (first) first.click(); }
 });
 render();
