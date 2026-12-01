@@ -120,6 +120,8 @@ def test_existing_portfolios_get_the_default_strategy_trigger_and_no_parent(tmp_
     build_legacy_db(db)
     migrate_database(url(db), tmp_path / "backups")
     con = sqlite3.connect(db)
-    row = con.execute("select strategy, trigger_json, parent_id, forked_on, changed from portfolios where id = 1").fetchone()
+    row = con.execute(
+        "select strategy, trigger_json, parent_id, forked_on, changed from portfolios where id = 1"
+    ).fetchone()
     con.close()
     assert row == ("Manual", '{"type":"daily","time":"16:30"}', None, None, None)
