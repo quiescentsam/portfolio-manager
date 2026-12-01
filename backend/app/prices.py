@@ -9,20 +9,23 @@ from __future__ import annotations
 import bisect
 import csv
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Protocol
 
+from app.money import to_decimal
+
 
 class PriceProvider(Protocol):
-    def get_close(self, symbol: str, on: date) -> float | None: ...
+    def get_close(self, symbol: str, on: date) -> Decimal | None: ...
 
 
 class CsvPriceProvider:
     def __init__(self, directory: str | Path):
         self._dir = Path(directory)
-        self._cache: dict[str, tuple[list[date], list[float]]] = {}
+        self._cache: dict[str, tuple[list[date], list[Decimal]]] = {}
 
-    def _load(self, symbol: str) -> tuple[list[date], list[float]] | None:
+    def _load(self, symbol: str) -> tuple[list[date], list[Decimal]] | None:
         if symbol in self._cache:
             return self._cache[symbol]
         path = self._dir / f"{symbol}.csv"
@@ -31,13 +34,13 @@ class CsvPriceProvider:
         rows = []
         with path.open(newline="") as f:
             for row in csv.DictReader(f):
-                rows.append((date.fromisoformat(row["date"]), float(row["close"])))
+                rows.append((date.fromisoformat(row["date"]), to_decimal(row["close"])))
         rows.sort()
         series = ([d for d, _ in rows], [c for _, c in rows])
         self._cache[symbol] = series
         return series
 
-    def get_close(self, symbol: str, on: date) -> float | None:
+    def get_close(self, symbol: str, on: date) -> Decimal | None:
         series = self._load(symbol.upper())
         if series is None:
             return None

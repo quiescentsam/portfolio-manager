@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import logging
 from datetime import date, timedelta
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from app.decision_client import DecisionClient
 from app.execution import Executor, SimulatedExecutor
 from app.models import Decision, Holding, Portfolio, Snapshot, Trade
+from app.money import to_decimal
 from app.portfolio_math import realized_pnl_on_sell
 from app.prices import PriceProvider
 
@@ -47,9 +49,11 @@ async def tick(
 
     # Prices for every symbol we trade or hold today. None means no price on file.
     symbols = set(p.universe_list) | {h.symbol for h in p.holdings}
-    prices: dict[str, float | None] = {s: price_provider.get_close(s, as_of) for s in symbols}
+    prices: dict[str, Decimal | None] = {
+        s: (None if (quote := price_provider.get_close(s, as_of)) is None else to_decimal(quote)) for s in symbols
+    }
 
-    def value_of(holding: Holding) -> float:
+    def value_of(holding: Holding) -> Decimal:
         price = prices.get(holding.symbol)
         return holding.quantity * (price if price is not None else holding.avg_cost)
 
@@ -76,25 +80,27 @@ async def tick(
             cash=p.cash,
             total_value=total_value,
             position_pct=p.position_pct,
-            position_quantity=held.quantity if held else 0.0,
+            position_quantity=held.quantity if held else Decimal(0),
             decision=d.decision,
             price=price,
         )
         if fill is None:
             continue
 
-        realized = 0.0
+        realized = Decimal(0)
         if fill.side == "BUY":
             p.cash -= fill.amount
             if held is None:
-                held = Holding(symbol=d.symbol, quantity=0.0, avg_cost=0.0)
+                held = Holding(symbol=d.symbol, quantity=Decimal(0), avg_cost=Decimal(0))
                 p.holdings.append(held)
                 holdings_by_symbol[d.symbol] = held
             new_qty = held.quantity + fill.quantity
             held.avg_cost = (held.quantity * held.avg_cost + fill.amount) / new_qty
             held.quantity = new_qty
         else:  # SELL closes the whole position
-            realized = realized_pnl_on_sell(avg_cost=held.avg_cost, quantity=fill.quantity, price=fill.price, fee=0.0)
+            realized = realized_pnl_on_sell(
+                avg_cost=held.avg_cost, quantity=fill.quantity, price=fill.price, fee=Decimal(0)
+            )
             p.cash += fill.amount
             p.holdings.remove(held)
             del holdings_by_symbol[d.symbol]
@@ -110,7 +116,7 @@ async def tick(
                 amount=fill.amount,
                 reason=d.reasoning,
                 source="simulation",
-                fee=0.0,
+                fee=Decimal(0),
                 realized_pnl=realized,
             )
         )

@@ -144,4 +144,4 @@ def test_export_csv_has_trades_and_snapshots(client):
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/csv")
     assert "section,date,symbol,side,quantity,price,amount,fee,realized_pnl" in r.text
-    assert "trade,2026-01-02,AAPL,BUY,10.0,100.0,1000.0,0.0,0.0" in r.text
+    assert "trade,2026-01-02,AAPL,BUY,10,100,1000,0,0" in r.text

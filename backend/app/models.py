@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 
 from pydantic import BaseModel
-from sqlalchemy import Date, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Date, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.money import DecimalText
 
 
 class Action(StrEnum):
@@ -30,12 +32,12 @@ class Portfolio(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     kind: Mapped[str] = mapped_column(String(12), default="simulation")  # simulation | real
-    starting_cash: Mapped[float] = mapped_column(Float)
-    cash: Mapped[float] = mapped_column(Float)
+    starting_cash: Mapped[Decimal] = mapped_column(DecimalText)
+    cash: Mapped[Decimal] = mapped_column(DecimalText)
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)  # NULL for real portfolios
     current_date: Mapped[date] = mapped_column(Date)
-    position_pct: Mapped[float] = mapped_column(Float)
+    position_pct: Mapped[Decimal] = mapped_column(DecimalText)
     universe: Mapped[str] = mapped_column(Text)  # comma-separated symbols
     status: Mapped[str] = mapped_column(String(20))  # active | completed
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -53,8 +55,8 @@ class Holding(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     portfolio_id: Mapped[int] = mapped_column(ForeignKey("portfolios.id"), index=True)
     symbol: Mapped[str] = mapped_column(String(12))
-    quantity: Mapped[float] = mapped_column(Float)
-    avg_cost: Mapped[float] = mapped_column(Float)
+    quantity: Mapped[Decimal] = mapped_column(DecimalText)
+    avg_cost: Mapped[Decimal] = mapped_column(DecimalText)
 
 
 class Trade(Base):
@@ -65,13 +67,13 @@ class Trade(Base):
     date: Mapped[date] = mapped_column(Date)
     symbol: Mapped[str] = mapped_column(String(12))
     side: Mapped[str] = mapped_column(String(4))
-    quantity: Mapped[float] = mapped_column(Float)
-    price: Mapped[float] = mapped_column(Float)
-    amount: Mapped[float] = mapped_column(Float)
+    quantity: Mapped[Decimal] = mapped_column(DecimalText)
+    price: Mapped[Decimal] = mapped_column(DecimalText)
+    amount: Mapped[Decimal] = mapped_column(DecimalText)
     reason: Mapped[str] = mapped_column(Text)
     source: Mapped[str] = mapped_column(String(12), default="simulation")  # simulation | manual
-    fee: Mapped[float] = mapped_column(Float, default=0.0)
-    realized_pnl: Mapped[float] = mapped_column(Float, default=0.0)
+    fee: Mapped[Decimal] = mapped_column(DecimalText, default=Decimal(0))
+    realized_pnl: Mapped[Decimal] = mapped_column(DecimalText, default=Decimal(0))
 
 
 class Decision(Base):
@@ -91,9 +93,9 @@ class Snapshot(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     portfolio_id: Mapped[int] = mapped_column(ForeignKey("portfolios.id"), index=True)
     date: Mapped[date] = mapped_column(Date)
-    cash: Mapped[float] = mapped_column(Float)
-    holdings_value: Mapped[float] = mapped_column(Float)
-    total_value: Mapped[float] = mapped_column(Float)
+    cash: Mapped[Decimal] = mapped_column(DecimalText)
+    holdings_value: Mapped[Decimal] = mapped_column(DecimalText)
+    total_value: Mapped[Decimal] = mapped_column(DecimalText)
 
 
 class WatchlistItem(Base):

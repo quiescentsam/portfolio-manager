@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -6,7 +7,7 @@ from app.models import Holding, Portfolio, Trade
 from app.trading import record_manual_trade
 
 
-def make_real(session, cash=10_000.0):
+def make_real(session, cash=Decimal("10000")):
     p = Portfolio(
         name="Real",
         kind="real",
@@ -15,7 +16,7 @@ def make_real(session, cash=10_000.0):
         start_date=date(2026, 1, 1),
         end_date=None,
         current_date=date(2026, 1, 1),
-        position_pct=0.10,
+        position_pct=Decimal("0.10"),
         universe="",
         status="active",
         last_error=None,
@@ -62,7 +63,7 @@ def test_sell_more_than_held_is_rejected(session_factory):
 
 def test_buy_beyond_cash_is_rejected(session_factory):
     with session_factory() as s:
-        p = make_real(s, cash=500.0)
+        p = make_real(s, cash=Decimal("500"))
         with pytest.raises(ValueError, match="insufficient cash"):
             record_manual_trade(
                 s, p.id, side="BUY", symbol="AAPL", quantity=10, price=100.0, fee=0.0, on=date(2026, 1, 2)

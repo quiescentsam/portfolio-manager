@@ -1,5 +1,6 @@
 import asyncio
 from datetime import date
+from decimal import Decimal
 
 from app.models import Action, Decision, Holding, Portfolio, Snapshot, Trade
 from app.simulator import tick
@@ -9,12 +10,12 @@ from tests.conftest import FakeDecisionClient, FakePriceProvider
 def make_portfolio(session, **overrides):
     values = dict(
         name="Test",
-        starting_cash=10_000.0,
-        cash=10_000.0,
+        starting_cash=Decimal("10000"),
+        cash=Decimal("10000"),
         start_date=date(2026, 1, 1),
         end_date=date(2026, 1, 3),
         current_date=date(2026, 1, 1),
-        position_pct=0.10,
+        position_pct=Decimal("0.10"),
         universe="AAPL",
         status="active",
         last_error=None,

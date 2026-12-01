@@ -1,0 +1,115 @@
+import sqlite3
+from decimal import Decimal
+
+import pytest
+
+from app.migrate import current_revision, downgrade_database, migrate_database, upgrade_database
+
+LEGACY_VALUES = {"starting_cash": 100000.0, "cash": 182.4, "position_pct": 0.1}
+
+
+def sqlite_path(tmp_path):
+    return tmp_path / "portfolio.db"
+
+
+def url(path):
+    return f"sqlite:///{path}"
+
+
+def build_legacy_db(path):
+    """Create the pre-2b schema (floats) and one populated portfolio, as the app left it."""
+    upgrade_database(url(path), "0001")
+    con = sqlite3.connect(path)
+    con.execute(
+        "insert into portfolios (id, name, kind, starting_cash, cash, start_date, end_date, current_date, "
+        "position_pct, universe, status, last_error) values "
+        "(1, 'Legacy', 'simulation', ?, ?, '2026-01-01', '2026-06-30', '2026-01-01', ?, 'AAPL', 'active', NULL)",
+        (LEGACY_VALUES["starting_cash"], LEGACY_VALUES["cash"], LEGACY_VALUES["position_pct"]),
+    )
+    con.execute(
+        "insert into trades (portfolio_id, date, symbol, side, quantity, price, amount, reason, source, fee, "
+        "realized_pnl) "
+        "values (1, '2026-01-02', 'AAPL', 'BUY', 10.5, 285.1, 2993.55, 'Momentum', 'simulation', 0.0, 0.0)"
+    )
+    con.commit()
+    con.close()
+
+
+def test_migration_converts_floats_to_exact_decimal_text(tmp_path):
+    db = sqlite_path(tmp_path)
+    build_legacy_db(db)
+    migrate_database(url(db), tmp_path / "backups")
+
+    con = sqlite3.connect(db)
+    kind, value = con.execute("select typeof(starting_cash), starting_cash from portfolios").fetchone()
+    assert kind == "text"
+    assert Decimal(value) == Decimal("100000.0")
+    cash_type, cash = con.execute("select typeof(cash), cash from portfolios").fetchone()
+    assert (cash_type, cash) == ("text", "182.4")
+    qty_type, qty, price = con.execute("select typeof(quantity), quantity, price from trades").fetchone()
+    assert qty_type == "text"
+    assert (Decimal(qty), Decimal(price)) == (Decimal("10.5"), Decimal("285.1"))
+    con.close()
+    assert current_revision(url(db)) == "0002"
+
+
+def test_every_converted_value_matches_its_float_original(tmp_path):
+    db = sqlite_path(tmp_path)
+    build_legacy_db(db)
+    con = sqlite3.connect(db)
+    before = dict(con.execute("select 'cash', cash from portfolios"))
+    con.close()
+    migrate_database(url(db), tmp_path / "backups")
+    con = sqlite3.connect(db)
+    after = dict(con.execute("select 'cash', cash from portfolios"))
+    con.close()
+    for key in before:
+        original = before[key]
+        converted = Decimal(after[key])
+        # The converted value must equal the float's shortest representation, not drift from it.
+        assert converted == Decimal(repr(original))
+
+
+def test_a_backup_is_taken_before_migrating_and_still_has_the_old_schema(tmp_path):
+    db = sqlite_path(tmp_path)
+    build_legacy_db(db)
+    backups = tmp_path / "backups"
+    migrate_database(url(db), backups)
+    files = sorted(backups.glob("pre-migration-0001-*.db"))
+    assert len(files) == 1
+    con = sqlite3.connect(files[0])
+    assert con.execute("select typeof(cash) from portfolios").fetchone()[0] == "real"
+    assert con.execute("select count(*) from portfolios").fetchone()[0] == 1
+    con.close()
+
+
+def test_downgrade_restores_floats_and_keeps_values(tmp_path):
+    db = sqlite_path(tmp_path)
+    build_legacy_db(db)
+    migrate_database(url(db), tmp_path / "backups")
+    downgrade_database(url(db), "0001")
+    con = sqlite3.connect(db)
+    kind, value = con.execute("select typeof(cash), cash from portfolios").fetchone()
+    con.close()
+    assert kind == "real"
+    assert value == pytest.approx(182.4)
+    assert current_revision(url(db)) == "0001"
+
+
+def test_database_created_before_alembic_is_stamped_then_upgraded(tmp_path):
+    db = sqlite_path(tmp_path)
+    build_legacy_db(db)
+    con = sqlite3.connect(db)
+    con.execute("drop table alembic_version")  # simulate a database made by the old create_all
+    con.commit()
+    con.close()
+    migrate_database(url(db), tmp_path / "backups")
+    assert current_revision(url(db)) == "0002"
+
+
+def test_fresh_database_gets_the_full_schema_without_a_backup(tmp_path):
+    db = sqlite_path(tmp_path)
+    backups = tmp_path / "backups"
+    migrate_database(url(db), backups)
+    assert current_revision(url(db)) == "0002"
+    assert not backups.exists() or not list(backups.glob("pre-migration-*"))

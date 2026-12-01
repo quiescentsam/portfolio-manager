@@ -45,4 +45,6 @@ Settings come from environment variables or `.env` (see `.env.example`). `HOST` 
 
 ## Status
 
-Phase 2a (foundation) is in progress: configuration, start command, local-only checks, lint. Not yet included: Decimal money storage, migrations and backups (Phase 2b–2c), provider adapters (Phase 2d–2e). Known gap: until a decision service is configured, the built-in stub returns HOLD for every stock. Removing the stub and showing "not configured" is planned for Phase 2d.
+Phase 2b (money and migrations) is done: money is exact Decimal (TEXT in SQLite), Alembic migrations run at startup, and a backup is taken before any schema change. Money leaves the API as JSON numbers (the browser's number type); storage and calculations stay exact.
+
+Not yet included: scheduled backups, retention and restore command (Phase 2c), provider adapters (Phase 2d–2e). Known gap: until a decision service is configured, the built-in stub returns HOLD for every stock. Removing the stub is planned for Phase 2d.

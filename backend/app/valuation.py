@@ -1,21 +1,23 @@
-"""Latest-price lookup and holding valuation."""
+"""Latest-price lookup and holding valuation. Decimal throughout."""
 
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Holding, Trade
+from app.money import to_decimal
 
 
-def latest_price(session: Session, portfolio_id: int, symbol: str, on: date, provider) -> float | None:
+def latest_price(session: Session, portfolio_id: int, symbol: str, on: date, provider) -> Decimal | None:
     """Price file for the date if present, else the last trade price for this portfolio and symbol."""
     if provider is not None:
         price = provider.get_close(symbol, on)
         if price is not None:
-            return price
+            return to_decimal(price)
     last = session.execute(
         select(Trade)
         .where(Trade.portfolio_id == portfolio_id, Trade.symbol == symbol)

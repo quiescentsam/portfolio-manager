@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Portfolio, Snapshot, Trade
+from app.money import to_decimal
 from app.portfolio_math import add_to_position, realized_pnl_on_sell
 from app.symbols import normalize_stock_symbol
 from app.valuation import value_holdings
 
-_EPS = 1e-9
+_EPS = Decimal("0.000000001")
 
 
 def record_manual_trade(
@@ -21,12 +23,13 @@ def record_manual_trade(
     *,
     side: str,
     symbol: str,
-    quantity: float,
-    price: float,
-    fee: float,
+    quantity,
+    price,
+    fee,
     on: date,
     price_provider=None,
 ) -> Trade:
+    quantity, price, fee = to_decimal(quantity), to_decimal(price), to_decimal(fee)
     p = session.get(Portfolio, portfolio_id)
     if p is None:
         raise LookupError(f"portfolio {portfolio_id} not found")
@@ -44,7 +47,7 @@ def record_manual_trade(
 
     amount = quantity * price
     held = next((h for h in p.holdings if h.symbol == symbol), None)
-    realized = 0.0
+    realized = Decimal(0)
 
     if side == "BUY":
         cost = amount + fee
@@ -59,7 +62,7 @@ def record_manual_trade(
                 old_qty=held.quantity, old_avg=held.avg_cost, qty=quantity, price=price, fee=fee
             )
     else:
-        held_qty = held.quantity if held else 0.0
+        held_qty = held.quantity if held else Decimal(0)
         if quantity > held_qty + _EPS:
             raise ValueError(f"cannot sell {quantity} {symbol}: holds {held_qty}")
         realized = realized_pnl_on_sell(avg_cost=held.avg_cost, quantity=quantity, price=price, fee=fee)
@@ -92,7 +95,7 @@ def record_manual_trade(
     return trade
 
 
-def _new_holding(symbol: str, quantity: float, price: float, fee: float):
+def _new_holding(symbol: str, quantity: Decimal, price: Decimal, fee: Decimal):
     from app.models import Holding
 
     return Holding(symbol=symbol, quantity=quantity, avg_cost=(quantity * price + fee) / quantity)

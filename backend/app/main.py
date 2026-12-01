@@ -4,6 +4,7 @@ import csv
 import io
 from contextlib import asynccontextmanager
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -17,7 +18,9 @@ from sqlalchemy import select
 
 from app.db import Base, make_engine, make_session_factory
 from app.decision_client import DecisionClient, build_decision_client
+from app.migrate import migrate_database
 from app.models import Decision, Portfolio, Snapshot, Trade, WatchlistItem
+from app.money import json_safe
 from app.portfolio_math import benchmark_return, compute_metrics
 from app.prices import CsvPriceProvider, PriceProvider
 from app.security import LocalOnlyMiddleware, local_origins
@@ -33,10 +36,10 @@ BENCHMARK = "^GSPC"  # S&P 500 index price file: GSPC.csv
 class PortfolioCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     kind: Literal["simulation", "real"] = "simulation"
-    starting_cash: float = Field(gt=0)
+    starting_cash: Decimal = Field(gt=0)
     start_date: date
     end_date: date | None = None
-    position_pct: float = Field(default=0.10, gt=0, le=1)
+    position_pct: Decimal = Field(default=Decimal("0.10"), gt=0, le=1)
     universe: list[str] = Field(default_factory=list)
 
     @field_validator("universe")
@@ -61,9 +64,9 @@ class PortfolioCreate(BaseModel):
 class TradeCreate(BaseModel):
     side: Literal["BUY", "SELL"]
     symbol: str
-    quantity: float = Field(gt=0)
-    price: float = Field(gt=0)
-    fee: float = Field(default=0.0, ge=0)
+    quantity: Decimal = Field(gt=0)
+    price: Decimal = Field(gt=0)
+    fee: Decimal = Field(default=Decimal(0), ge=0)
     date: date
 
 
@@ -85,9 +88,14 @@ def create_app(
     scheduler_interval_seconds: int = 3600,
     port: int = 8000,
     frontend_dist: Path | None = None,
+    backup_dir: Path | None = None,
 ) -> FastAPI:
     engine = make_engine(database_url)
-    Base.metadata.create_all(engine)
+    if database_url.startswith("sqlite:///") and ":memory:" not in database_url:
+        # A file database is migrated; a backup is taken first whenever the schema changes.
+        migrate_database(database_url, backup_dir or Path("data/backups"))
+    else:
+        Base.metadata.create_all(engine)  # in-memory databases (tests) use the current models
     session_factory = make_session_factory(engine)
     scheduler = AsyncIOScheduler()
 
@@ -147,12 +155,12 @@ def create_app(
             "last_error": p.last_error,
         }
 
-    def realized_by_symbol(session, portfolio_id: int) -> dict[str, float]:
-        totals: dict[str, float] = {}
+    def realized_by_symbol(session, portfolio_id: int) -> dict[str, Decimal]:
+        totals: dict[str, Decimal] = {}
         for t in session.execute(
             select(Trade).where(Trade.portfolio_id == portfolio_id, Trade.side == "SELL")
         ).scalars():
-            totals[t.symbol] = totals.get(t.symbol, 0.0) + t.realized_pnl
+            totals[t.symbol] = totals.get(t.symbol, Decimal(0)) + t.realized_pnl
         return totals
 
     @app.post("/portfolios", status_code=201)
@@ -173,13 +181,13 @@ def create_app(
             )
             s.add(p)
             s.commit()
-            return summary(s, p)
+            return json_safe(summary(s, p))
 
     @app.get("/portfolios")
     def list_portfolios() -> list[dict]:
         with session_factory() as s:
             portfolios = s.execute(select(Portfolio).order_by(Portfolio.id)).scalars().all()
-            return [summary(s, p) for p in portfolios]
+            return json_safe([summary(s, p) for p in portfolios])
 
     @app.get("/portfolios/{portfolio_id}")
     def get_portfolio(portfolio_id: int) -> dict:
@@ -197,7 +205,7 @@ def create_app(
                 {
                     "symbol": sym,
                     "value": v["value"],
-                    "weight_pct": (v["value"] / total_value * 100) if total_value > 0 else 0.0,
+                    "weight_pct": (v["value"] / total_value * 100) if total_value > 0 else Decimal(0),
                 }
                 for sym, v in sorted(values.items())
             ]
@@ -205,7 +213,7 @@ def create_app(
                 {
                     "symbol": "CASH",
                     "value": p.cash,
-                    "weight_pct": (p.cash / total_value * 100) if total_value > 0 else 0.0,
+                    "weight_pct": (p.cash / total_value * 100) if total_value > 0 else Decimal(0),
                 }
             )
 
@@ -235,7 +243,7 @@ def create_app(
                             "price": values[h.symbol]["price"],
                             "value": values[h.symbol]["value"],
                             "unrealized_pnl": values[h.symbol]["unrealized_pnl"],
-                            "realized_pnl": realized.get(h.symbol, 0.0),
+                            "realized_pnl": realized.get(h.symbol, Decimal(0)),
                         }
                         for h in sorted(p.holdings, key=lambda h: h.symbol)
                     ],
@@ -278,7 +286,7 @@ def create_app(
                     ],
                 }
             )
-            return detail
+            return json_safe(detail)
 
     @app.post("/portfolios/{portfolio_id}/tick")
     async def manual_tick(portfolio_id: int) -> dict:
@@ -308,7 +316,7 @@ def create_app(
                 raise HTTPException(status_code=404, detail="Portfolio not found") from None
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from None
-            return {"id": t.id, "symbol": t.symbol, "side": t.side, "quantity": t.quantity, "price": t.price}
+            return json_safe({"id": t.id, "symbol": t.symbol, "side": t.side, "quantity": t.quantity, "price": t.price})
 
     @app.get("/portfolios/{portfolio_id}/export.csv")
     def export_csv(portfolio_id: int) -> Response:
@@ -414,4 +422,5 @@ def create_default_app() -> FastAPI:
         scheduler_interval_seconds=settings.scheduler_interval_seconds,
         port=settings.port,
         frontend_dist=settings.frontend_dist,
+        backup_dir=settings.backup_dir,
     )

@@ -53,7 +53,7 @@ def test_return_pct_uses_last_value():
 def test_volatility_is_zero_for_constant_growth():
     series = [(date(2026, 1, d), 100.0 * (1.01**i)) for i, d in enumerate(range(1, 11))]
     m = compute_metrics(series, starting_cash=100.0)
-    assert m["volatility_pct"] == pytest.approx(0.0, abs=1e-9)
+    assert float(m["volatility_pct"]) == pytest.approx(0.0, abs=1e-9)
 
 
 def test_metrics_are_none_with_fewer_than_two_points():
