@@ -113,3 +113,13 @@ def test_fresh_database_gets_the_full_schema_without_a_backup(tmp_path):
     migrate_database(url(db), backups)
     assert current_revision(url(db)) == "0003"
     assert not backups.exists() or not list(backups.glob("pre-migration-*"))
+
+
+def test_existing_portfolios_get_the_default_strategy_trigger_and_no_parent(tmp_path):
+    db = sqlite_path(tmp_path)
+    build_legacy_db(db)
+    migrate_database(url(db), tmp_path / "backups")
+    con = sqlite3.connect(db)
+    row = con.execute("select strategy, trigger_json, parent_id, forked_on, changed from portfolios where id = 1").fetchone()
+    con.close()
+    assert row == ("Manual", '{"type":"daily","time":"16:30"}', None, None, None)
