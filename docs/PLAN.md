@@ -344,6 +344,13 @@ The brief's six phases are too large to review in one step, so each is split int
 
 Phases 3–5 contain most of the feature volume. Expect each sub-phase to take a comparable amount of review time.
 
+## Phase status
+
+- **2a (foundation): done.** Settings, single start command (`make run`), local-only checks, Ruff and ESLint.
+- **2b (money and migrations): done.** Exact Decimal money (TEXT in SQLite) across storage and calculations. Alembic baseline (0001) and money conversion (0002), with a backup before every schema change. Every money column in every table is covered by an upgrade and downgrade test.
+  - Known boundary: the API returns money as JSON numbers. Storage and calculations are exact; the browser displays floats.
+- **2c (scheduled backups, retention, restore command): next.**
+
 ## 9. Decisions and open questions
 
 ### Decided (Phase 0 answers)

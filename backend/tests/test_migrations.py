@@ -125,3 +125,54 @@ def test_existing_portfolios_get_the_default_strategy_trigger_and_no_parent(tmp_
     ).fetchone()
     con.close()
     assert row == ("Manual", '{"type":"daily","time":"16:30"}', None, None, None)
+
+
+MONEY_COLUMNS = {
+    "portfolios": ["starting_cash", "cash", "position_pct"],
+    "holdings": ["quantity", "avg_cost"],
+    "trades": ["quantity", "price", "amount", "fee", "realized_pnl"],
+    "snapshots": ["cash", "holdings_value", "total_value"],
+}
+
+
+def add_holdings_and_snapshots(path):
+    con = sqlite3.connect(path)
+    con.execute(
+        "insert into holdings (portfolio_id, symbol, quantity, avg_cost) values (1, 'RY.TO', 280.5, 162.1)"
+    )
+    con.execute(
+        "insert into snapshots (portfolio_id, date, cash, holdings_value, total_value) "
+        "values (1, '2026-01-02', 182.4, 52480.4, 52662.8)"
+    )
+    con.commit()
+    con.close()
+
+
+def column_types(path):
+    con = sqlite3.connect(path)
+    out = {}
+    for table, columns in MONEY_COLUMNS.items():
+        for col in columns:
+            out[(table, col)] = con.execute(f"select typeof({col}) from {table} limit 1").fetchone()[0]
+    con.close()
+    return out
+
+
+def test_every_money_column_in_every_table_converts_and_reverts(tmp_path):
+    db = sqlite_path(tmp_path)
+    build_legacy_db(db)
+    add_holdings_and_snapshots(db)
+    before = column_types(db)
+    assert set(before.values()) == {"real"}
+
+    migrate_database(url(db), tmp_path / "backups")
+    after = column_types(db)
+    assert set(after.values()) == {"text"}, after
+
+    con = sqlite3.connect(db)
+    assert Decimal(con.execute("select quantity from holdings").fetchone()[0]) == Decimal("280.5")
+    assert Decimal(con.execute("select total_value from snapshots").fetchone()[0]) == Decimal("52662.8")
+    con.close()
+
+    downgrade_database(url(db), "0001")
+    assert set(column_types(db).values()) == {"real"}
