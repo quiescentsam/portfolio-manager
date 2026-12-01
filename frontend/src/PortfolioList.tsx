@@ -1,5 +1,6 @@
 import type { PortfolioSummary } from "./types";
 import { money, percent } from "./format";
+import { kindTag } from "./logic";
 
 interface Props {
   portfolios: PortfolioSummary[];
@@ -30,6 +31,7 @@ export function PortfolioList({ portfolios, onOpen }: Props) {
           <tr key={p.id} className="clickable" onClick={() => onOpen(p.id)}>
             <td>
               <strong>{p.name}</strong>
+              <span className={kindTag(p.kind).className}>{kindTag(p.kind).text}</span>
               {p.parent_id !== null && <div className="subtle">Copy of an earlier portfolio</div>}
               {p.last_error && <div className="subtle" style={{ color: "#b42318" }}>Error: {p.last_error}</div>}
             </td>

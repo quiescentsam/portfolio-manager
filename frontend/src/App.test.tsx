@@ -290,6 +290,8 @@ describe("prototype features in the app", () => {
       symbol: "RY.TO",
       available: false,
       points: [],
+      candles_available: false,
+      bars: [],
       message: "No price data for RY.TO. Add data/prices/RY.TO.csv, or connect a price provider (Phase 2e).",
     });
     vi.spyOn(api, "getPortfolio").mockResolvedValue(detail);
@@ -344,8 +346,8 @@ describe("Home panels and holdings table", () => {
     await screen.findByRole("heading", { name: "Momentum A" });
 
     await userEvent.selectOptions(screen.getByLabelText(/group by/i), "currency");
-    expect(screen.getByText("CAD")).toBeInTheDocument();
-    expect(screen.getByText("USD")).toBeInTheDocument();
+    expect(screen.getByText("CAD", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("USD", { selector: "strong" })).toBeInTheDocument();
 
     // Groups are ordered by currency, so check the sort without grouping.
     await userEvent.selectOptions(screen.getByLabelText(/group by/i), "none");
@@ -356,5 +358,33 @@ describe("Home panels and holdings table", () => {
     await userEvent.click(screen.getByRole("button", { name: /^quantity/i }));
     rows = screen.getAllByRole("row").filter((r) => /AAPL|RY\.TO/.test(r.textContent ?? ""));
     expect(rows[0]).toHaveTextContent("AAPL");
+  });
+});
+
+describe("sidebar and currency view", () => {
+  it("planned sidebar items are disabled and say which phase", async () => {
+    render(<App />);
+    await screen.findByRole("row", { name: /Momentum A/ });
+    expect(screen.getByRole("button", { name: "Activity" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Activity" })).toHaveAttribute("title", "Planned: Phase 3");
+  });
+
+  it("currency view shows native subtotals and asks for FX when converting", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue({
+      ...detail,
+      holdings: [
+        { symbol: "RY.TO", quantity: 2, avg_cost: 100, price: 110, value: 220, unrealized_pnl: 20, realized_pnl: 0 },
+        { symbol: "AAPL", quantity: 1, avg_cost: 100, price: 105, value: 105, unrealized_pnl: 5, realized_pnl: 0 },
+      ],
+      cash: 50,
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+    await userEvent.selectOptions(screen.getByLabelText(/show in/i), "Native");
+    expect(screen.getByText(/CAD holdings: 220\.00 CAD/)).toBeInTheDocument();
+    expect(screen.getByText(/USD holdings: 105\.00 USD/)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText(/show in/i), "CAD");
+    expect(screen.getByText(/needs an FX rate/)).toBeInTheDocument();
   });
 });

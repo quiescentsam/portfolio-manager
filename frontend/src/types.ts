@@ -136,5 +136,7 @@ export interface SecurityPrices {
   symbol: string;
   available: boolean;
   points: { date: string; close: number }[];
+  candles_available: boolean;
+  bars: { date: string; open: number; high: number; low: number; close: number }[];
   message: string | null;
 }

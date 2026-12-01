@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { api } from "./api";
 import { LineagePanel } from "./LineagePanel";
-import { groupHoldings, sortHoldings, type GroupBy, type SortKey } from "./logic";
+import { currencyView, groupHoldings, kindTag, sortHoldings, type DisplayCurrency, type GroupBy, type SortKey } from "./logic";
 import { money, percent } from "./format";
 import type { PortfolioDetail as Detail } from "./types";
 
@@ -26,6 +26,7 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
   const [sortKey, setSortKey] = useState<SortKey>("value");
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
   const [groupBy, setGroupBy] = useState<GroupBy>("none");
+  const [displayCcy, setDisplayCcy] = useState<DisplayCurrency>("CAD");
   const sortTh = (key: SortKey, label: string, align = "") => (
     <th className={align}>
       <button
@@ -84,7 +85,6 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
   }
 
   const m = p.metrics;
-  const kindLabel = p.kind === "real" ? "Real holdings" : "Simulation";
 
   return (
     <div>
@@ -97,7 +97,7 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
           <h2 style={{ fontSize: 24, margin: 0 }}>{p.name}</h2>
           <div className="subtle" style={{ marginTop: 4 }}>
             <span className={`pill pill-${p.status}`}>{p.status}</span>{" "}
-            {kindLabel} · {p.start_date} → {p.end_date ?? "open"} · as of {p.current_date}
+            <span className={kindTag(p.kind).className}>{kindTag(p.kind).text}</span> · {p.start_date} → {p.end_date ?? "open"} · as of {p.current_date}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -120,6 +120,30 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
       {error && <div className="alert alert-error" role="alert">{error}</div>}
 
       <LineagePanel p={p} onOpen={onOpen} />
+
+      {p.holdings.length > 0 || p.cash > 0 ? (
+        <div className="card section">
+          <div className="page-head" style={{ marginBottom: 8 }}>
+            <h2 style={{ margin: 0 }}>Currency view</h2>
+            <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              Show in
+              <select value={displayCcy} onChange={(e) => setDisplayCcy(e.target.value as DisplayCurrency)}>
+                <option value="CAD">CAD</option>
+                <option value="USD">USD</option>
+                <option value="Native">Native (each currency)</option>
+              </select>
+            </label>
+          </div>
+          {(() => {
+            const out = currencyView(p.holdings, p.cash, displayCcy);
+            return out.lines.map((line) => (
+              <div key={line} className={out.needsFx ? "alert alert-info" : "row"}>
+                {line}
+              </div>
+            ));
+          })()}
+        </div>
+      ) : null}
 
       <div className="kpis">
         <Tile label="Total value" value={money(p.total_value)} />

@@ -88,40 +88,59 @@ export function App() {
   const combinedStart = portfolios.reduce((sum, p) => sum + p.starting_cash, 0);
   const combinedReturn = combinedStart > 0 ? (combinedTotal / combinedStart - 1) * 100 : 0;
 
-  const open = (id: number) => setView({ kind: "detail", id });
+  const PLANNED: [string, string][] = [
+  ["Activity", "Phase 3"],
+  ["Performance", "Phase 5"],
+  ["Compare", "Phase 5"],
+  ["Allocation", "Phase 5"],
+  ["Income", "Phase 5"],
+  ["Reports", "Phase 5"],
+  ["Alerts", "Phase 6"],
+  ["Settings", "Phases 2c–2d"],
+];
+
+const open = (id: number) => setView({ kind: "detail", id });
   const openSecurity = (symbol: string) => {
     setSearchOpen(false);
     setView({ kind: "security", symbol });
   };
 
   return (
-    <>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-            <button className="brand" onClick={() => setView({ kind: "list" })}>
-              Portfolio <span>Manager</span>
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Primary">
+        <button className="brand" onClick={() => setView({ kind: "list" })}>
+          Portfolio <span>Manager</span>
+        </button>
+        <nav className="side-nav">
+          <button className={`side-link ${view.kind === "list" ? "on" : ""}`} onClick={() => setView({ kind: "list" })}>Home</button>
+          <button className={`side-link ${view.kind === "strategies" ? "on" : ""}`} onClick={() => setView({ kind: "strategies" })}>Strategies</button>
+          <button className={`side-link ${view.kind === "triggers" ? "on" : ""}`} onClick={() => setView({ kind: "triggers" })}>Triggers</button>
+          <button className={`side-link ${view.kind === "watchlist" ? "on" : ""}`} onClick={() => setView({ kind: "watchlist" })}>Watchlist</button>
+          <div className="side-group">Planned</div>
+          {PLANNED.map(([label, phase]) => (
+            <button key={label} className="side-link" disabled title={`Planned: ${phase}`}>
+              {label}
             </button>
-            <nav aria-label="Primary" style={{ display: "flex", gap: 16 }}>
-              <button className="btn btn-ghost" onClick={() => setView({ kind: "list" })}>Home</button>
-              <button className="btn btn-ghost" onClick={() => setView({ kind: "strategies" })}>Strategies</button>
-              <button className="btn btn-ghost" onClick={() => setView({ kind: "triggers" })}>Triggers</button>
-              <button className="btn btn-ghost" onClick={() => setView({ kind: "watchlist" })}>Watchlist</button>
-            </nav>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="app-main">
+        <header className="topbar">
+          <div className="topbar-inner">
+            <div className="toolbar">
+              <button className="btn btn-secondary" onClick={() => setSearchOpen(true)}>Search ⌘K</button>
+              <button className="btn btn-secondary" aria-pressed={focus} onClick={() => setFocus(!focus)}>
+                {focus ? "Standard view" : "Focus view"}
+              </button>
+              <button className={`btn ${theme === "light" ? "btn-secondary on" : "btn-secondary"}`} aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light</button>
+              <button className={`btn ${theme === "dark" ? "btn-secondary on" : "btn-secondary"}`} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>Dark</button>
+              <button className="btn btn-secondary" aria-pressed={hide} onClick={() => setHide(!hide)}>
+                {hide ? "Show amounts" : "Hide amounts"}
+              </button>
+            </div>
           </div>
-          <div className="toolbar">
-            <button className="btn btn-secondary" onClick={() => setSearchOpen(true)}>Search ⌘K</button>
-            <button className="btn btn-secondary" aria-pressed={focus} onClick={() => setFocus(!focus)}>
-              {focus ? "Standard view" : "Focus view"}
-            </button>
-            <button className={`btn ${theme === "light" ? "btn-secondary on" : "btn-secondary"}`} aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light</button>
-            <button className={`btn ${theme === "dark" ? "btn-secondary on" : "btn-secondary"}`} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>Dark</button>
-            <button className="btn btn-secondary" aria-pressed={hide} onClick={() => setHide(!hide)}>
-              {hide ? "Show amounts" : "Hide amounts"}
-            </button>
-          </div>
-        </div>
-      </header>
+        </header>
 
       <main className="container">
         {error && <div className="alert alert-error" role="alert">{error}</div>}
@@ -207,6 +226,7 @@ export function App() {
 
         {view.kind === "watchlist" && <Watchlist />}
       </main>
+      </div>
 
       {searchOpen && (
         <SearchModal
@@ -232,6 +252,6 @@ export function App() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }

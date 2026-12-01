@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "./api";
 import { TriggerPicker } from "./TriggerPicker";
+import { kindTag } from "./logic";
 import type { PortfolioSummary, Trigger } from "./types";
 
 interface Props {
@@ -47,7 +48,7 @@ export function TriggersView({ portfolios, onOpen, onChanged }: Props) {
             {portfolios.map((p) => (
               <tr key={p.id}>
                 <td>
-                  <strong>{p.name}</strong> <span className="subtle">{p.kind}</span>
+                  <strong>{p.name}</strong> <span className={kindTag(p.kind).className}>{kindTag(p.kind).text}</span>
                 </td>
                 <td>{p.trigger_label}</td>
                 <td className="num">

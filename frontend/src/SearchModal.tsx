@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { kindTag } from "./logic";
 import type { PortfolioSummary } from "./types";
 
 interface Props {
@@ -38,7 +39,7 @@ export function SearchModal({ portfolios, onOpenPortfolio, onOpenSecurity, onClo
         <div style={{ marginTop: 8 }}>
           {matches.map((p) => (
             <div key={p.id} className="row">
-              <span><strong>{p.name}</strong> <span className="subtle">{p.kind}</span></span>
+              <span><strong>{p.name}</strong> <span className={kindTag(p.kind).className}>{kindTag(p.kind).text}</span></span>
               <button className="btn btn-secondary" onClick={() => onOpenPortfolio(p.id)}>Open</button>
             </div>
           ))}

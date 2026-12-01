@@ -9,5 +9,5 @@ vi.mock("lightweight-charts", () => {
     timeScale: () => ({ fitContent: () => undefined }),
     remove: () => undefined,
   };
-  return { createChart: () => chart, LineSeries: {}, ColorType: { Solid: "solid" } };
+  return { createChart: () => chart, LineSeries: {}, CandlestickSeries: {}, ColorType: { Solid: "solid" } };
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import { LineChart } from "./Charts";
+import { CandleChart, LineChart } from "./Charts";
 import { money } from "./format";
 import { filterRange, type Range } from "./logic";
 import type { PortfolioDetail, PortfolioSummary, SecurityPrices } from "./types";
@@ -26,6 +26,7 @@ export function SecurityPage({ symbol, portfolios, onBack, onOpenPortfolio, onTr
   const [prices, setPrices] = useState<SecurityPrices | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
   const [range, setRange] = useState<Range>("1M");
+  const [chartType, setChartType] = useState<"line" | "candle">("line");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +57,11 @@ export function SecurityPage({ symbol, portfolios, onBack, onOpenPortfolio, onTr
   const points = (prices?.points ?? []).map((p) => ({ date: p.date, total: p.close }));
   const today = points.length ? points[points.length - 1].date : new Date().toISOString().slice(0, 10);
   const shown = filterRange(points, range, today).map((p) => ({ date: p.date, value: p.total }));
+  const candles = filterRange(
+    (prices?.bars ?? []).map((b) => ({ ...b, date: b.date })),
+    range,
+    today,
+  );
   const last = points.length ? points[points.length - 1].total : null;
 
   async function watch() {
@@ -103,8 +109,32 @@ export function SecurityPage({ symbol, portfolios, onBack, onOpenPortfolio, onTr
             ))}
           </div>
         </div>
-        <LineChart points={shown} label={`Closing price for ${symbol}`} />
-        <div className="subtle" style={{ marginTop: 6 }}>Line chart of closing prices. Candlesticks need open, high and low data, which the price source does not provide yet.</div>
+        <div className="toolbar" style={{ marginBottom: 8 }}>
+          <button className={chartType === "line" ? "btn" : "btn btn-secondary"} aria-pressed={chartType === "line"} onClick={() => setChartType("line")}>Line</button>
+          <button
+            className={chartType === "candle" ? "btn" : "btn btn-secondary"}
+            aria-pressed={chartType === "candle"}
+            disabled={!prices?.candles_available}
+            title={prices?.candles_available ? "Candlesticks from the price file" : "Needs open, high, low and close columns in the price file"}
+            onClick={() => setChartType("candle")}
+          >
+            Candles
+          </button>
+        </div>
+        {chartType === "line" || !prices?.candles_available ? (
+          <LineChart points={shown} label={`Closing price for ${symbol}`} />
+        ) : (
+          <CandleChart candles={candles} label={`Candlesticks for ${symbol}`} />
+        )}
+        {!prices?.candles_available && (
+          <div className="subtle" style={{ marginTop: 6 }}>Candlesticks appear when the price file has open, high, low and close columns.</div>
+        )}
+      </div>
+
+      <div className="card section">
+        <h2>Signals</h2>
+        <div className="alert alert-info">Decision service not configured. No signals are shown.</div>
+        <div className="subtle" style={{ marginTop: 6 }}>Dividend history is not available yet; it comes with the data providers (Phase 2e) and Phase 3.</div>
       </div>
 
       <div className="card section">

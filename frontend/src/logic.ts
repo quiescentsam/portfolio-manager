@@ -38,7 +38,7 @@ const RANGE_DAYS: Record<Range, number | null> = {
 };
 
 /** Keep points inside the chosen range, measured back from `today` (YYYY-MM-DD). */
-export function filterRange(points: Point[], range: Range, today: string): Point[] {
+export function filterRange<T extends { date: string }>(points: T[], range: Range, today: string): T[] {
   if (range === "All") return points;
   let cutoff: string;
   if (range === "YTD") {
@@ -128,4 +128,46 @@ export function recentActivity(sources: { portfolio: string; trades: TradeLike[]
     .flatMap((s) => s.trades.map((t) => ({ ...t, portfolio: s.portfolio })))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
     .slice(0, limit);
+}
+
+export type DisplayCurrency = "CAD" | "USD" | "Native";
+
+const money2 = (n: number, ccy: string) => `${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`;
+
+/**
+ * Totals shown in one currency. A conversion needs an FX rate, which arrives in Phase 3,
+ * so when a rate would be needed the result says so instead of converting.
+ */
+export function currencyView(
+  rows: HoldingRow[],
+  cashCad: number,
+  view: DisplayCurrency,
+): { lines: string[]; needsFx: boolean } {
+  const cad = rows.filter((r) => currencyOf(r.symbol) === "CAD").reduce((s, r) => s + r.value, 0);
+  const usd = rows.filter((r) => currencyOf(r.symbol) === "USD").reduce((s, r) => s + r.value, 0);
+  const hasUsd = rows.some((r) => currencyOf(r.symbol) === "USD");
+  const hasCad = rows.some((r) => currencyOf(r.symbol) === "CAD");
+
+  if (view === "Native") {
+    const lines: string[] = [];
+    if (hasCad) lines.push(`CAD holdings: ${money2(cad, "CAD")}`);
+    if (hasUsd) lines.push(`USD holdings: ${money2(usd, "USD")}`);
+    lines.push(`Cash: ${money2(cashCad, "CAD")}`);
+    return { lines, needsFx: false };
+  }
+
+  if (view === "CAD") {
+    if (hasUsd) return { lines: [`Showing USD holdings in CAD needs an FX rate (Phase 3).`], needsFx: true };
+    return { lines: [`Total: ${money2(cad + cashCad, "CAD")}`], needsFx: false };
+  }
+
+  if (hasCad || cashCad > 0) {
+    return { lines: [`Showing CAD amounts in USD needs an FX rate (Phase 3).`], needsFx: true };
+  }
+  return { lines: [`Total: ${money2(usd, "USD")}`], needsFx: false };
+}
+
+/** Portfolio kind as a tag: simulated portfolios take trades from the simulation; the others are recorded by hand. */
+export function kindTag(kind: "simulation" | "real"): { text: string; className: string } {
+  return kind === "simulation" ? { text: "Simulated", className: "tag" } : { text: "Recorded by you", className: "tag tag-manual" };
 }

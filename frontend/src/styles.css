@@ -12,6 +12,10 @@
   --neg: #a3210f;
   --neg-soft: #fde8e4;
   --warn-soft: #fff4d6;
+  --side: #1b2430;
+  --side-text: #cdd6e1;
+  --side-strong: #ffffff;
+  --side-on: #2e3b4c;
   --radius: 10px;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.04);
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -238,10 +242,15 @@ html[data-theme="dark"] {
   --neg: #f87171;
   --neg-soft: #3a1b1b;
   --warn-soft: #3b2f00;
+  --side: #0b0f14;
+  --side-text: #93a1b3;
+  --side-strong: #e6edf5;
+  --side-on: #1b2632;
 }
 
 /* Focus view: no navigation, wider content. */
-body.focus .topbar nav { display: none; }
+body.focus .app-shell { grid-template-columns: 1fr; }
+body.focus .sidebar { display: none; }
 body.focus .container { max-width: none; padding: 16px 24px; }
 
 .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -256,3 +265,16 @@ body.focus .container { max-width: none; padding: 16px 24px; }
 
 .grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
 @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+.app-shell { display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; }
+.app-main { min-width: 0; }
+.sidebar { background: var(--side); color: var(--side-text); padding: 14px 10px; }
+.sidebar .brand { color: var(--side-strong); font-weight: 700; padding: 6px 8px 14px; background: none; border: 0; cursor: pointer; font-size: 16px; text-align: left; }
+.sidebar .brand span { color: var(--accent); }
+.side-link { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: var(--side-text); padding: 7px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
+.side-link:hover:not(:disabled) { color: var(--side-strong); }
+.side-link.on { background: var(--side-on); color: var(--side-strong); font-weight: 700; }
+.side-link:disabled { opacity: 0.5; cursor: default; }
+.side-group { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; margin: 16px 10px 4px; opacity: 0.7; }
+.tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); margin-left: 6px; }
+.tag-manual { background: var(--border); color: var(--text); }

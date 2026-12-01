@@ -66,3 +66,33 @@ describe("recentActivity", () => {
     expect(recentActivity([{ portfolio: "A", trades }], 3)).toHaveLength(3);
   });
 });
+
+import { currencyView } from "./logic";
+
+describe("currencyView: amounts are only converted when a rate exists", () => {
+  const cadOnly = [{ symbol: "RY.TO", quantity: 1, avg_cost: 1, price: 1, value: 100, unrealized_pnl: 0, realized_pnl: 0 }];
+  const mixed = [...cadOnly, { symbol: "AAPL", quantity: 1, avg_cost: 1, price: 1, value: 50, unrealized_pnl: 0, realized_pnl: 0 }];
+
+  it("native view lists each currency separately, with cash in CAD", () => {
+    const out = currencyView(mixed, 20, "Native");
+    expect(out.needsFx).toBe(false);
+    expect(out.lines).toEqual(["CAD holdings: 100.00 CAD", "USD holdings: 50.00 USD", "Cash: 20.00 CAD"]);
+  });
+
+  it("CAD view with only CAD holdings gives the CAD total", () => {
+    const out = currencyView(cadOnly, 20, "CAD");
+    expect(out.needsFx).toBe(false);
+    expect(out.lines).toEqual(["Total: 120.00 CAD"]);
+  });
+
+  it("CAD view with USD holdings says an FX rate is needed, instead of guessing one", () => {
+    const out = currencyView(mixed, 20, "CAD");
+    expect(out.needsFx).toBe(true);
+    expect(out.lines[0]).toMatch(/needs an FX rate/);
+  });
+
+  it("USD view with only USD holdings and no cash gives the USD total", () => {
+    const usdOnly = [mixed[1]];
+    expect(currencyView(usdOnly, 0, "USD").lines).toEqual(["Total: 50.00 USD"]);
+  });
+});
