@@ -47,12 +47,14 @@ class Tx:
     to_account_id: int | None = None
     ratio: Decimal | None = None
     deleted: bool = False
+    fx_rate: Decimal | None = None  # CAD per 1 unit of the trade currency, on the transaction date
 
 
 @dataclass
 class Position:
     quantity: Decimal
-    avg_cost: Decimal
+    avg_cost: Decimal  # in the security's currency
+    cost_cad: Decimal = ZERO  # cost basis in CAD, at each purchase's rate
 
 
 @dataclass
@@ -60,13 +62,25 @@ class LedgerState:
     holdings: dict[tuple[int, str], Position] = field(default_factory=dict)
     cash: dict[tuple[int, str], Decimal] = field(default_factory=dict)
     realized: dict[tuple[int, str], Decimal] = field(default_factory=dict)
-    tx_realized: dict[int, Decimal] = field(default_factory=dict)  # realized gain per sell transaction id
+    tx_realized: dict[int, Decimal] = field(default_factory=dict)  # realized gain per sell, in the security's currency
+    tx_realized_cad: dict[int, Decimal] = field(default_factory=dict)
+    tx_price_effect_cad: dict[int, Decimal] = field(default_factory=dict)  # gain from price movement, at the sale rate
+    tx_fx_effect_cad: dict[int, Decimal] = field(default_factory=dict)  # gain from currency movement
 
 
 def _need(value, name: str) -> Decimal:
     if value is None or value <= ZERO:
         raise LedgerError(f"{name} must be above zero")
     return value
+
+
+def _fx(t: Tx) -> Decimal:
+    """CAD per unit of the transaction's currency. CAD needs no rate; anything else must record one."""
+    if t.currency == "CAD":
+        return Decimal(1)
+    if t.fx_rate is None or t.fx_rate <= ZERO:
+        raise LedgerError(f"a {t.currency} transaction needs an FX rate to CAD")
+    return t.fx_rate
 
 
 def _add_cash(state: LedgerState, account: int, currency: str, delta: Decimal) -> None:
@@ -83,14 +97,17 @@ def _apply(state: LedgerState, t: Tx) -> None:
         cost = qty * price + t.fee
         if state.cash.get((t.account_id, t.currency), ZERO) < cost:
             raise LedgerError(f"insufficient cash in {t.currency}: need {cost:.2f}")
+        fx = _fx(t)
+        cost_cad = cost * fx
         _add_cash(state, t.account_id, t.currency, -cost)
         key = (t.account_id, t.symbol)
         pos = state.holdings.get(key)
         if pos is None:
-            state.holdings[key] = Position(qty, (qty * price + t.fee) / qty)
+            state.holdings[key] = Position(qty, (qty * price + t.fee) / qty, cost_cad)
         else:
             new_qty = pos.quantity + qty
             pos.avg_cost = (pos.quantity * pos.avg_cost + qty * price + t.fee) / new_qty
+            pos.cost_cad = pos.cost_cad + cost_cad
             pos.quantity = new_qty
         return
 
@@ -105,6 +122,14 @@ def _apply(state: LedgerState, t: Tx) -> None:
         gain = (price - pos.avg_cost) * qty - t.fee
         state.realized[key] = state.realized.get(key, ZERO) + gain
         state.tx_realized[t.id] = gain
+        fx = _fx(t)
+        removed_cost = pos.cost_cad * qty / held
+        realized_cad = (qty * price - t.fee) * fx - removed_cost
+        price_effect = gain * fx
+        state.tx_realized_cad[t.id] = realized_cad
+        state.tx_price_effect_cad[t.id] = price_effect
+        state.tx_fx_effect_cad[t.id] = realized_cad - price_effect
+        pos.cost_cad = pos.cost_cad - removed_cost
         _add_cash(state, t.account_id, t.currency, qty * price - t.fee)
         pos.quantity = held - qty
         if pos.quantity == ZERO:

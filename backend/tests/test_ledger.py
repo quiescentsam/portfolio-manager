@@ -45,7 +45,17 @@ def test_buy_then_partial_sell_realizes_gain_after_fee():
 def test_buy_fee_is_part_of_cost_basis_and_cash_debit():
     txs = [
         tx(1, "deposit", date(2026, 1, 1), currency="USD", amount=D("2000")),
-        tx(2, "buy", date(2026, 1, 2), symbol="AAPL", currency="USD", quantity=D("10"), price=D("100"), fee=D("5")),
+        tx(
+            2,
+            "buy",
+            date(2026, 1, 2),
+            symbol="AAPL",
+            currency="USD",
+            quantity=D("10"),
+            price=D("100"),
+            fee=D("5"),
+            fx_rate=D("1.3"),
+        ),
     ]
     s = replay(txs)
     assert s.holdings[(1, "AAPL")].avg_cost == D("100.5")
