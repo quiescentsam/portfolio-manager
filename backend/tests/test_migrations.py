@@ -137,9 +137,7 @@ MONEY_COLUMNS = {
 
 def add_holdings_and_snapshots(path):
     con = sqlite3.connect(path)
-    con.execute(
-        "insert into holdings (portfolio_id, symbol, quantity, avg_cost) values (1, 'RY.TO', 280.5, 162.1)"
-    )
+    con.execute("insert into holdings (portfolio_id, symbol, quantity, avg_cost) values (1, 'RY.TO', 280.5, 162.1)")
     con.execute(
         "insert into snapshots (portfolio_id, date, cash, holdings_value, total_value) "
         "values (1, '2026-01-02', 182.4, 52480.4, 52662.8)"

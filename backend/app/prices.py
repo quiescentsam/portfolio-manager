@@ -40,6 +40,13 @@ class CsvPriceProvider:
         self._cache[symbol] = series
         return series
 
+    def history(self, symbol: str) -> list[tuple[date, Decimal]]:
+        series = self._load(symbol.upper())
+        if series is None:
+            return []
+        dates, closes = series
+        return list(zip(dates, closes, strict=True))
+
     def get_close(self, symbol: str, on: date) -> Decimal | None:
         series = self._load(symbol.upper())
         if series is None:

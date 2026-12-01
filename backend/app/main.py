@@ -243,6 +243,25 @@ def create_app(
             p = parent
         return p.id
 
+    @app.get("/securities/{symbol}/prices")
+    def security_prices(symbol: str) -> dict:
+        """Closing prices from the configured price source. Says plainly when there are none."""
+        try:
+            sym = normalize_stock_symbol(symbol)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        series = price_provider.history(sym)
+        return json_safe(
+            {
+                "symbol": sym,
+                "available": bool(series),
+                "points": [{"date": d.isoformat(), "close": c} for d, c in series],
+                "message": None
+                if series
+                else f"No price data for {sym}. Add data/prices/{sym}.csv, or connect a price provider (Phase 2e).",
+            }
+        )
+
     @app.get("/strategies")
     def strategies() -> list[dict]:
         return list_strategies()

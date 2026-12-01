@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -45,6 +47,10 @@ class FakePriceProvider:
 
     def get_close(self, symbol, on):
         return self.prices.get((symbol, on.isoformat()))
+
+    def history(self, symbol):
+        rows = [(date.fromisoformat(d), c) for (s, d), c in self.prices.items() if s == symbol]
+        return sorted(rows)
 
 
 @pytest.fixture
