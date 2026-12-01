@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
 from pydantic import BaseModel
-from sqlalchemy import Date, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -108,3 +108,52 @@ class WatchlistItem(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     symbol: Mapped[str] = mapped_column(String(12), unique=True)
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(ForeignKey("portfolios.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    type: Mapped[str] = mapped_column(String(30))
+    institution: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    base_currency: Mapped[str] = mapped_column(String(3), default="CAD")
+
+
+class LedgerTransaction(Base):
+    __tablename__ = "ledger_transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(ForeignKey("portfolios.id"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    to_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    type: Mapped[str] = mapped_column(String(20))
+    date: Mapped[date] = mapped_column(Date)
+    seq: Mapped[int] = mapped_column(Integer, default=0)
+    symbol: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="CAD")
+    quantity: Mapped[Decimal | None] = mapped_column(DecimalText, nullable=True)
+    price: Mapped[Decimal | None] = mapped_column(DecimalText, nullable=True)
+    fee: Mapped[Decimal] = mapped_column(DecimalText, default=Decimal(0))
+    amount: Mapped[Decimal | None] = mapped_column(DecimalText, nullable=True)
+    amount2: Mapped[Decimal | None] = mapped_column(DecimalText, nullable=True)
+    currency2: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    ratio: Mapped[Decimal | None] = mapped_column(DecimalText, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    portfolio_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    entity: Mapped[str] = mapped_column(String(30))
+    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    action: Mapped[str] = mapped_column(String(20))
+    before_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    after_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    undone: Mapped[bool] = mapped_column(Boolean, default=False)
+    at: Mapped[datetime] = mapped_column(DateTime)
