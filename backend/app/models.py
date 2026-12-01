@@ -143,6 +143,7 @@ class LedgerTransaction(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    fx_rate: Mapped[Decimal | None] = mapped_column(DecimalText, nullable=True)
 
 
 class AuditLog(Base):
@@ -157,3 +158,15 @@ class AuditLog(Base):
     after_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     undone: Mapped[bool] = mapped_column(Boolean, default=False)
     at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class FxRate(Base):
+    """CAD per one unit of the base currency, by day. Entered by hand until a provider is connected."""
+
+    __tablename__ = "fx_rates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    pair: Mapped[str] = mapped_column(String(6))
+    date: Mapped[date] = mapped_column(Date)
+    rate: Mapped[Decimal] = mapped_column(DecimalText)
+    source: Mapped[str] = mapped_column(String(20))

@@ -29,6 +29,7 @@ EDITABLE = (
     "currency2",
     "ratio",
     "notes",
+    "fx_rate",
 )
 COLUMNS = EDITABLE + ("id", "portfolio_id", "seq", "deleted", "revision")
 
@@ -64,6 +65,7 @@ def _to_tx(row: LedgerTransaction) -> Tx:
         currency2=row.currency2,
         to_account_id=row.to_account_id,
         ratio=row.ratio,
+        fx_rate=row.fx_rate,
         deleted=row.deleted,
     )
 
@@ -207,7 +209,7 @@ def undo_last(session: Session, portfolio_id: int) -> AuditLog:
 def _from_text(key: str, value):
     if value is None:
         return None
-    if key in ("quantity", "price", "fee", "amount", "amount2", "ratio"):
+    if key in ("quantity", "price", "fee", "amount", "amount2", "ratio", "fx_rate"):
         return Decimal(value)
     if key == "date":
         return date.fromisoformat(value)

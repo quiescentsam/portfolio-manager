@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from app.db import Base, make_engine, make_session_factory
 from app.decision_client import DecisionClient, build_decision_client
+from app.fx import save_rate
 from app.ledger import TYPES as LEDGER_TYPES
 from app.ledger import LedgerError
 from app.ledger_service import (
@@ -30,7 +31,7 @@ from app.ledger_service import (
     update_transaction,
 )
 from app.migrate import migrate_database
-from app.models import Account, Decision, Holding, LedgerTransaction, Portfolio, Snapshot, WatchlistItem
+from app.models import Account, Decision, FxRate, Holding, LedgerTransaction, Portfolio, Snapshot, WatchlistItem
 from app.money import json_safe
 from app.portfolio_math import benchmark_return, compute_metrics
 from app.portfolio_view import holdings_and_cash, trades_for
@@ -40,6 +41,7 @@ from app.settings import Settings
 from app.simulator import tick, tick_all
 from app.strategies import STRATEGIES, list_strategies, strategy_defaults
 from app.symbols import normalize_stock_symbol
+from app.totals import totals
 from app.trading import record_manual_trade
 from app.triggers import DEFAULT_TRIGGER, Trigger, dump_trigger, parse_trigger, trigger_json, trigger_label
 from app.valuation import value_holdings
@@ -89,6 +91,13 @@ class PortfolioCreate(BaseModel):
         return self
 
 
+class FxRateIn(BaseModel):
+    pair: Literal["USDCAD"] = "USDCAD"
+    date: date
+    rate: Decimal = Field(gt=0)
+    source: Literal["manual", "csv"] = "manual"
+
+
 class AccountCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     type: str = Field(default="non-registered", max_length=30)
@@ -110,6 +119,7 @@ class TransactionCreate(BaseModel):
     amount2: Decimal | None = None
     currency2: Literal["CAD", "USD"] | None = None
     ratio: Decimal | None = None
+    fx_rate: Decimal | None = Field(default=None, gt=0)
     notes: str | None = Field(default=None, max_length=500)
 
     @field_validator("type")
@@ -136,6 +146,7 @@ class TransactionPatch(BaseModel):
     amount2: Decimal | None = None
     currency2: Literal["CAD", "USD"] | None = None
     ratio: Decimal | None = None
+    fx_rate: Decimal | None = Field(default=None, gt=0)
     notes: str | None = Field(default=None, max_length=500)
     txn_date: date | None = Field(default=None, alias="date")
 
@@ -374,6 +385,7 @@ def create_app(
                 "amount2": t.amount2,
                 "currency2": t.currency2,
                 "ratio": t.ratio,
+                "fx_rate": t.fx_rate,
                 "notes": t.notes,
                 "revision": t.revision,
             }
@@ -471,6 +483,32 @@ def create_app(
                 for a in audit_history(s, portfolio_id)
             ]
 
+    @app.get("/fx-rates")
+    def list_fx_rates() -> list[dict]:
+        with session_factory() as s:
+            rows = s.execute(select(FxRate).order_by(FxRate.pair, FxRate.date)).scalars()
+            return json_safe(
+                [{"pair": r.pair, "date": r.date.isoformat(), "rate": r.rate, "source": r.source} for r in rows]
+            )
+
+    @app.post("/fx-rates", status_code=201)
+    def add_fx_rate(body: FxRateIn) -> dict:
+        with session_factory() as s:
+            row = save_rate(s, body.pair, body.date, body.rate, body.source)
+            return json_safe({"pair": row.pair, "date": row.date.isoformat(), "rate": row.rate, "source": row.source})
+
+    @app.get("/portfolios/{portfolio_id}/totals")
+    def portfolio_totals_view(
+        portfolio_id: int,
+        view: Literal["CAD", "USD", "Native"] = "CAD",
+        as_of: date | None = Query(default=None),
+    ) -> dict:
+        with session_factory() as s:
+            p = s.get(Portfolio, portfolio_id)
+            if p is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            return json_safe(totals(s, p, view, as_of or date.today(), price_provider))
+
     @app.get("/portfolios/{portfolio_id}/ledger")
     def ledger_summary(portfolio_id: int) -> dict:
         """Holdings and cash derived from the ledger (the source of truth for real portfolios)."""
@@ -488,7 +526,13 @@ def create_app(
                 {
                     "cash": cash,
                     "holdings": [
-                        {"account_id": acct, "symbol": sym, "quantity": pos.quantity, "avg_cost": pos.avg_cost}
+                        {
+                            "account_id": acct,
+                            "symbol": sym,
+                            "quantity": pos.quantity,
+                            "avg_cost": pos.avg_cost,
+                            "cost_cad": pos.cost_cad,
+                        }
                         for (acct, sym), pos in sorted(state.holdings.items())
                     ],
                     "realized": [

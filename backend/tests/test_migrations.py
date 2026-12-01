@@ -50,7 +50,7 @@ def test_migration_converts_floats_to_exact_decimal_text(tmp_path):
     assert qty_type == "text"
     assert (Decimal(qty), Decimal(price)) == (Decimal("10.5"), Decimal("285.1"))
     con.close()
-    assert current_revision(url(db)) == "0004"
+    assert current_revision(url(db)) == "0005"
 
 
 def test_every_converted_value_matches_its_float_original(tmp_path):
@@ -104,14 +104,14 @@ def test_database_created_before_alembic_is_stamped_then_upgraded(tmp_path):
     con.commit()
     con.close()
     migrate_database(url(db), tmp_path / "backups")
-    assert current_revision(url(db)) == "0004"
+    assert current_revision(url(db)) == "0005"
 
 
 def test_fresh_database_gets_the_full_schema_without_a_backup(tmp_path):
     db = sqlite_path(tmp_path)
     backups = tmp_path / "backups"
     migrate_database(url(db), backups)
-    assert current_revision(url(db)) == "0004"
+    assert current_revision(url(db)) == "0005"
     assert not backups.exists() or not list(backups.glob("pre-migration-*"))
 
 

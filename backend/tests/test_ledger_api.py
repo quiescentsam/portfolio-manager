@@ -70,7 +70,9 @@ def test_add_buy_and_read_derived_summary(client):
     assert r.status_code == 201, r.text
     summary = client.get(f"/portfolios/{pid}/ledger").json()
     assert summary["cash"] == {"CAD": 499.0}  # 1000 - (5 x 100 + 1 fee)
-    assert summary["holdings"] == [{"account_id": acct, "symbol": "RY.TO", "quantity": 5.0, "avg_cost": 100.2}]
+    assert summary["holdings"] == [
+        {"account_id": acct, "symbol": "RY.TO", "quantity": 5.0, "avg_cost": 100.2, "cost_cad": 501.0}
+    ]
 
 
 def test_refused_entry_returns_422_and_is_not_stored(client):
