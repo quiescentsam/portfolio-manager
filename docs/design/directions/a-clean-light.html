@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction A: Clean Light (demo data)</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --line: #e4e7ec; --text: #101828; --muted: #5b6575;
+    --accent: #1d4ed8; --accent-soft: #e8efff; --gain: #067647; --loss: #b42318; --focus: #1d4ed8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  .demo { background: #fff4d6; color: #5c4300; text-align: center; padding: 6px; font-size: 12px; font-weight: 600; }
+  header { display: flex; align-items: center; gap: 28px; padding: 14px 28px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  header .brand { font-weight: 700; font-size: 16px; }
+  nav { display: flex; gap: 18px; color: var(--muted); }
+  nav a { color: inherit; text-decoration: none; padding: 4px 0; }
+  nav a.on { color: var(--accent); border-bottom: 2px solid var(--accent); }
+  header .right { margin-left: auto; display: flex; gap: 12px; align-items: center; color: var(--muted); }
+  .wrap { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; padding: 24px 28px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .total { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .gain { color: var(--gain); font-weight: 600; }
+  .loss { color: var(--loss); font-weight: 600; }
+  .ranges { display: flex; gap: 6px; margin: 14px 0 6px; }
+  .ranges button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 10px; font: inherit; cursor: pointer; color: var(--muted); }
+  .ranges button.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 12px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  td.num, th.num { text-align: right; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .stack { display: grid; gap: 20px; align-content: start; }
+  .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pill { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+  .buy { background: #dcfae6; color: var(--gain); }
+  .sell { background: #fee4e2; color: var(--loss); }
+  .hold { background: #eef0f3; color: var(--muted); }
+  .na { color: var(--muted); font-style: italic; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="demo">DEMO DATA: these numbers are illustrative, not real.</div>
+<header>
+  <div class="brand">Portfolio Manager</div>
+  <nav aria-label="Primary">
+    <a href="#" class="on" aria-current="page">Home</a><a href="#">Portfolio</a><a href="#">Security</a>
+    <a href="#">Activity</a><a href="#">Watchlists</a><a href="#">Performance</a><a href="#">Allocation</a>
+    <a href="#">Income</a><a href="#">Reports</a><a href="#">Alerts</a><a href="#">Settings</a>
+  </nav>
+  <div class="right"><span>Base: CAD</span><button aria-label="Search (Ctrl K)">Search ⌘K</button></div>
+</header>
+
+<main class="wrap">
+  <section class="stack">
+    <div class="card">
+      <div style="color:var(--muted)">Total value (CAD) · as of 2026-12-01 close</div>
+      <div class="total">$128,450.20</div>
+      <div><span class="gain">▲ +$1,204.55 (+0.95%)</span> today</div>
+      <div class="ranges" role="group" aria-label="Chart range">
+        <button>1D</button><button>1W</button><button class="on" aria-pressed="true">1M</button><button>3M</button><button>YTD</button><button>1Y</button><button>5Y</button><button>All</button>
+      </div>
+      <svg viewBox="0 0 600 220" width="100%" role="img" aria-label="Value over the last month, demo data">
+        <line x1="0" y1="180" x2="600" y2="180" stroke="#e4e7ec"/>
+        <line x1="0" y1="120" x2="600" y2="120" stroke="#e4e7ec"/>
+        <polyline fill="none" stroke="#1d4ed8" stroke-width="3" points="0,160 40,150 80,156 120,140 160,128 200,134 240,120 280,110 320,118 360,100 400,104 440,92 480,96 520,84 560,88 600,76"/>
+      </svg>
+      <div class="legend"><span>Chart: TradingView Lightweight Charts (planned)</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Holdings</h2>
+      <table>
+        <thead><tr><th>Security</th><th class="num">Value</th><th class="num">Day</th><th class="num">Total return</th><th>Source</th></tr></thead>
+        <tbody>
+          <tr><td><strong>AAPL</strong> <span class="na">NASDAQ · USD</span></td><td class="num">$34,210.00</td><td class="num loss">−0.42%</td><td class="num gain">+18.3%</td><td class="na">demo</td></tr>
+          <tr><td><strong>RY.TO</strong> <span class="na">TSX · CAD</span></td><td class="num">$52,480.00</td><td class="num gain">+0.31%</td><td class="num gain">+9.8%</td><td class="na">demo</td></tr>
+          <tr><td><strong>VFV.TO</strong> <span class="na">TSX · CAD</span></td><td class="num">$41,760.20</td><td class="num gain">+0.88%</td><td class="num gain">+14.1%</td><td class="na">demo</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="stack">
+    <div class="card">
+      <h2>Allocation</h2>
+      <div class="row"><span>Stocks (Canada)</span><span>40.8%</span></div>
+      <div class="row"><span>Stocks (US)</span><span>26.6%</span></div>
+      <div class="row"><span>ETFs</span><span>32.5%</span></div>
+      <div class="row"><span>Cash (CAD)</span><span>0.1%</span></div>
+    </div>
+    <div class="card">
+      <h2>Movers today</h2>
+      <div class="row"><span>AAPL</span><span class="loss">−0.42%</span></div>
+      <div class="row"><span>VFV.TO</span><span class="gain">+0.88%</span></div>
+    </div>
+    <div class="card">
+      <h2>Signals</h2>
+      <p class="na">Decision service not configured. No signals are shown.</p>
+    </div>
+    <div class="card">
+      <h2>Recent activity</h2>
+      <div class="row"><span>Buy AAPL ×10</span><span class="pill buy">BUY</span></div>
+      <div class="row"><span>Dividend RY.TO</span><span>$118.40</span></div>
+    </div>
+  </aside>
+</main>
+</body>
+</html>

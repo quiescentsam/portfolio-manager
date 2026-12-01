@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Direction C: Dense Pro (demo data)</title>
+<style>
+  :root {
+    --bg: #eef1f4; --surface: #ffffff; --line: #d5dbe3; --text: #1b2430; --muted: #556170;
+    --accent: #7c3aed; --gain: #0a6b3a; --loss: #a3210f; --focus: #7c3aed; --head: #1b2430;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 13px; }
+  .demo { background: #ffe9a8; color: #5a4300; text-align: center; padding: 4px; font-size: 12px; font-weight: 700; }
+  .shell { display: grid; grid-template-columns: 180px 1fr; min-height: calc(100vh - 24px); }
+  nav.side { background: var(--head); color: #cdd6e1; padding: 12px 8px; }
+  nav.side .brand { color: #fff; font-weight: 700; padding: 6px 8px 14px; }
+  nav.side a { display: block; color: #cdd6e1; text-decoration: none; padding: 6px 8px; border-radius: 4px; }
+  nav.side a.on { background: #2e3b4c; color: #fff; }
+  nav.side a:focus-visible, button:focus-visible { outline: 3px solid #fbbf24; outline-offset: 1px; }
+  .bar { display: flex; gap: 14px; align-items: baseline; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .bar .title { font-size: 16px; font-weight: 700; }
+  .bar .meta { color: var(--muted); }
+  .bar .sp { margin-left: auto; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--line); background: var(--surface); }
+  .kpis div { padding: 10px 14px; border-right: 1px solid var(--line); }
+  .kpis .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpis .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .gain { color: var(--gain); font-weight: 600; }
+  .loss { color: var(--loss); font-weight: 600; }
+  .body { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; padding: 10px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+  .panel h3 { margin: 0; padding: 8px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .panel .pad { padding: 10px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); background: #f7f9fb; }
+  td { padding: 6px 8px; border-bottom: 1px solid #edf0f4; }
+  .num { text-align: right; }
+  .ranges button { border: 1px solid var(--line); background: #fff; padding: 2px 7px; font: inherit; font-size: 12px; cursor: pointer; }
+  .ranges button.on { background: #efe8ff; color: var(--accent); border-color: #c9b3ff; font-weight: 700; }
+  .unavail { color: var(--muted); font-style: italic; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+</style>
+</head>
+<body>
+<div class="demo">DEMO DATA: illustrative numbers only. Not real holdings.</div>
+<div class="shell">
+  <nav class="side" aria-label="Primary">
+    <div class="brand">Portfolio Mgr</div>
+    <a href="#" class="on" aria-current="page">Home</a>
+    <a href="#">Portfolio</a><a href="#">Security</a><a href="#">Activity</a><a href="#">Watchlists</a>
+    <a href="#">Performance</a><a href="#">Compare</a><a href="#">Allocation</a><a href="#">Income</a>
+    <a href="#">Reports</a><a href="#">Alerts</a><a href="#">Settings</a>
+  </nav>
+
+  <div>
+    <div class="bar">
+      <span class="title">Home</span>
+      <span class="meta">All accounts · Base CAD · as of 2026-12-01 close</span>
+      <span class="sp"><button aria-label="Search">Search (Ctrl+K)</button> <button>Hide amounts</button></span>
+    </div>
+
+    <div class="kpis">
+      <div><div class="k">Total (CAD)</div><div class="v">128,450.20</div></div>
+      <div><div class="k">Day</div><div class="v gain">+1,204.55 · +0.95%</div></div>
+      <div><div class="k">USD subtotal</div><div class="v">84,120.10</div></div>
+      <div><div class="k">CAD subtotal</div><div class="v">44,330.10</div></div>
+      <div><div class="k">Cash (CAD / USD)</div><div class="v">182.40 / 0.00</div></div>
+    </div>
+
+    <div class="body">
+      <section class="panel">
+        <h3>Value · 1M <span class="ranges" style="float:right; text-transform:none"><button>1D</button> <button>1W</button> <button class="on" aria-pressed="true">1M</button> <button>3M</button> <button>YTD</button> <button>1Y</button> <button>5Y</button> <button>All</button></span></h3>
+        <div class="pad">
+          <svg viewBox="0 0 640 200" width="100%" role="img" aria-label="Value over the last month, demo data">
+            <g stroke="#e3e8ef"><line x1="0" y1="50" x2="640" y2="50"/><line x1="0" y1="100" x2="640" y2="100"/><line x1="0" y1="150" x2="640" y2="150"/></g>
+            <polyline fill="none" stroke="#7c3aed" stroke-width="2" points="0,150 40,144 80,148 120,136 160,128 200,132 240,118 280,112 320,120 360,104 400,108 440,96 480,100 520,88 560,92 600,80 640,84"/>
+          </svg>
+        </div>
+        <h3>Holdings</h3>
+        <table>
+          <thead><tr><th>Symbol</th><th>Exch</th><th>Ccy</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Value</th><th class="num">Day %</th><th class="num">Gain</th><th>Price as of</th></tr></thead>
+          <tbody>
+            <tr><td><strong>AAPL</strong></td><td>NASDAQ</td><td>USD</td><td class="num">120</td><td class="num">285.10</td><td class="num">34,210.00</td><td class="num loss">−0.42</td><td class="num gain">+4,980.00</td><td>demo</td></tr>
+            <tr><td><strong>RY.TO</strong></td><td>TSX</td><td>CAD</td><td class="num">280</td><td class="num">187.43</td><td class="num">52,480.00</td><td class="num gain">+0.31</td><td class="num gain">+4,681.00</td><td>demo</td></tr>
+            <tr><td><strong>VFV.TO</strong></td><td>TSX</td><td>CAD</td><td class="num">340</td><td class="num">122.82</td><td class="num">41,760.20</td><td class="num gain">+0.88</td><td class="num gain">+5,160.20</td><td>demo</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div class="split">
+        <section class="panel">
+          <h3>Allocation</h3>
+          <div class="pad">
+            <table>
+              <tbody>
+                <tr><td>Canadian stocks</td><td class="num">40.8%</td></tr>
+                <tr><td>US stocks</td><td class="num">26.6%</td></tr>
+                <tr><td>ETFs</td><td class="num">32.5%</td></tr>
+                <tr><td>Cash</td><td class="num">0.1%</td></tr>
+              </tbody>
+            </table>
+            <p class="unavail">Sector and geography data not yet loaded.</p>
+          </div>
+        </section>
+        <section class="panel">
+          <h3>Signals</h3>
+          <div class="pad">
+            <p class="unavail">Decision service not configured. No signals shown.</p>
+          </div>
+          <h3>Activity</h3>
+          <div class="pad">
+            <div>BUY AAPL ×10 · 2026-11-28</div>
+            <div>DIV RY.TO · $118.40 · 2026-11-15</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
