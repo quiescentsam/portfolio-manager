@@ -130,6 +130,9 @@ def add_transaction(session: Session, portfolio_id: int, data: dict) -> LedgerTr
     session.flush()
     _check(session, portfolio_id, rows + [row])
     _audit(session, portfolio_id, row.id, "add", None, _snapshot(row))
+    portfolio = session.get(Portfolio, portfolio_id)
+    if portfolio is not None and row.date > portfolio.current_date:
+        portfolio.current_date = row.date  # the portfolio's latest recorded day
     session.commit()
     return row
 

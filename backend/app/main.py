@@ -30,9 +30,10 @@ from app.ledger_service import (
     update_transaction,
 )
 from app.migrate import migrate_database
-from app.models import Account, Decision, Holding, LedgerTransaction, Portfolio, Snapshot, Trade, WatchlistItem
+from app.models import Account, Decision, Holding, LedgerTransaction, Portfolio, Snapshot, WatchlistItem
 from app.money import json_safe
 from app.portfolio_math import benchmark_return, compute_metrics
+from app.portfolio_view import holdings_and_cash, trades_for
 from app.prices import CsvPriceProvider, PriceProvider
 from app.security import LocalOnlyMiddleware, local_origins
 from app.settings import Settings
@@ -254,7 +255,7 @@ def create_app(
             "current_date": p.current_date.isoformat(),
             "total_value": total,
             "return_pct": (total / p.starting_cash - 1) * 100,
-            "holdings_count": len(p.holdings),
+            "holdings_count": len(holdings_and_cash(session, p)[0]),
             "last_error": p.last_error,
             "strategy": p.strategy,
             "trigger": trigger_json(parse_trigger(p.trigger_json)),
@@ -263,14 +264,6 @@ def create_app(
             "forked_on": p.forked_on.isoformat() if p.forked_on else None,
             "changed": p.changed,
         }
-
-    def realized_by_symbol(session, portfolio_id: int) -> dict[str, Decimal]:
-        totals: dict[str, Decimal] = {}
-        for t in session.execute(
-            select(Trade).where(Trade.portfolio_id == portfolio_id, Trade.side == "SELL")
-        ).scalars():
-            totals[t.symbol] = totals.get(t.symbol, Decimal(0)) + t.realized_pnl
-        return totals
 
     @app.post("/portfolios", status_code=201)
     def create_portfolio(body: PortfolioCreate) -> dict:
@@ -298,6 +291,20 @@ def create_app(
             )
             s.add(p)
             s.commit()
+            if p.kind == "real":
+                # Starting cash is the portfolio's opening balance, recorded in the ledger.
+                acct = default_account(s, p)
+                add_transaction(
+                    s,
+                    p.id,
+                    {
+                        "type": "opening_balance",
+                        "date": body.start_date,
+                        "account_id": acct.id,
+                        "currency": "CAD",
+                        "amount": body.starting_cash,
+                    },
+                )
             return json_safe(summary(s, p))
 
     def root_of(session, p: Portfolio) -> int:
@@ -514,8 +521,9 @@ def create_app(
             if src is None:
                 raise HTTPException(status_code=404, detail="Portfolio not found")
             fork_date = src.current_date
-            values = value_holdings(s, src.holdings, src.id, fork_date, price_provider)
-            total = src.cash + sum((v["value"] for v in values.values()), Decimal(0))
+            src_holdings, src_cash, _ = holdings_and_cash(s, src)
+            values = value_holdings(s, src_holdings, src.id, fork_date, price_provider)
+            total = src_cash + sum((v["value"] for v in values.values()), Decimal(0))
 
             new_strategy = body.strategy if body.strategy is not None else src.strategy
             defaults = strategy_defaults(new_strategy)
@@ -544,7 +552,7 @@ def create_app(
                 strategy=new_strategy,
                 trigger_json=new_trigger_json,
                 starting_cash=total,
-                cash=src.cash,
+                cash=src_cash,
                 start_date=fork_date,
                 end_date=end,
                 current_date=fork_date,
@@ -556,7 +564,7 @@ def create_app(
                 forked_on=fork_date,
                 changed=", ".join(changed_parts),
             )
-            copy.holdings = [Holding(symbol=h.symbol, quantity=h.quantity, avg_cost=h.avg_cost) for h in src.holdings]
+            copy.holdings = [Holding(symbol=h.symbol, quantity=h.quantity, avg_cost=h.avg_cost) for h in src_holdings]
             s.add(copy)
             s.commit()
             return json_safe(summary(s, copy))
@@ -574,10 +582,10 @@ def create_app(
             if p is None:
                 raise HTTPException(status_code=404, detail="Portfolio not found")
 
-            values = value_holdings(s, p.holdings, p.id, p.current_date, price_provider)
-            realized = realized_by_symbol(s, p.id)
+            holdings, cash, realized = holdings_and_cash(s, p)
+            values = value_holdings(s, holdings, p.id, p.current_date, price_provider)
             holdings_value = sum(v["value"] for v in values.values())
-            total_value = p.cash + holdings_value
+            total_value = cash + holdings_value
 
             allocation = [
                 {
@@ -590,8 +598,8 @@ def create_app(
             allocation.append(
                 {
                     "symbol": "CASH",
-                    "value": p.cash,
-                    "weight_pct": (p.cash / total_value * 100) if total_value > 0 else Decimal(0),
+                    "value": cash,
+                    "weight_pct": (cash / total_value * 100) if total_value > 0 else Decimal(0),
                 }
             )
 
@@ -610,7 +618,7 @@ def create_app(
             detail = summary(s, p)
             detail.update(
                 {
-                    "cash": p.cash,
+                    "cash": cash,
                     "position_pct": p.position_pct,
                     "universe": p.universe_list,
                     "holdings": [
@@ -623,7 +631,7 @@ def create_app(
                             "unrealized_pnl": values[h.symbol]["unrealized_pnl"],
                             "realized_pnl": realized.get(h.symbol, Decimal(0)),
                         }
-                        for h in sorted(p.holdings, key=lambda h: h.symbol)
+                        for h in sorted(holdings, key=lambda h: h.symbol)
                     ],
                     "allocation": allocation,
                     "metrics": metrics,
@@ -638,21 +646,7 @@ def create_app(
                             select(Decision).where(Decision.portfolio_id == p.id).order_by(Decision.id)
                         ).scalars()
                     ],
-                    "trades": [
-                        {
-                            "date": t.date.isoformat(),
-                            "symbol": t.symbol,
-                            "side": t.side,
-                            "quantity": t.quantity,
-                            "price": t.price,
-                            "amount": t.amount,
-                            "fee": t.fee,
-                            "realized_pnl": t.realized_pnl,
-                            "source": t.source,
-                            "reason": t.reason,
-                        }
-                        for t in s.execute(select(Trade).where(Trade.portfolio_id == p.id).order_by(Trade.id)).scalars()
-                    ],
+                    "trades": trades_for(s, p),
                     "snapshots": [
                         {
                             "date": n.date.isoformat(),
@@ -694,30 +688,31 @@ def create_app(
                 raise HTTPException(status_code=404, detail="Portfolio not found") from None
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from None
-            return json_safe({"id": t.id, "symbol": t.symbol, "side": t.side, "quantity": t.quantity, "price": t.price})
+            return json_safe(
+                {"id": t.id, "symbol": t.symbol, "side": t.type.upper(), "quantity": t.quantity, "price": t.price}
+            )
 
     @app.get("/portfolios/{portfolio_id}/export.csv")
     def export_csv(portfolio_id: int) -> Response:
         with session_factory() as s:
-            if s.get(Portfolio, portfolio_id) is None:
+            p = s.get(Portfolio, portfolio_id)
+            if p is None:
                 raise HTTPException(status_code=404, detail="Portfolio not found")
             buf = io.StringIO()
             writer = csv.writer(buf)
             writer.writerow(["section", "date", "symbol", "side", "quantity", "price", "amount", "fee", "realized_pnl"])
-            for t in s.execute(
-                select(Trade).where(Trade.portfolio_id == portfolio_id).order_by(Trade.date, Trade.id)
-            ).scalars():
+            for t in trades_for(s, p):
                 writer.writerow(
                     [
                         "trade",
-                        t.date.isoformat(),
-                        t.symbol,
-                        t.side,
-                        t.quantity,
-                        t.price,
-                        t.amount,
-                        t.fee,
-                        t.realized_pnl,
+                        t["date"],
+                        t["symbol"],
+                        t["side"],
+                        t["quantity"],
+                        t["price"],
+                        t["amount"],
+                        t["fee"],
+                        t["realized_pnl"],
                     ]
                 )
             for n in s.execute(

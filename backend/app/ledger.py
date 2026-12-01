@@ -60,6 +60,7 @@ class LedgerState:
     holdings: dict[tuple[int, str], Position] = field(default_factory=dict)
     cash: dict[tuple[int, str], Decimal] = field(default_factory=dict)
     realized: dict[tuple[int, str], Decimal] = field(default_factory=dict)
+    tx_realized: dict[int, Decimal] = field(default_factory=dict)  # realized gain per sell transaction id
 
 
 def _need(value, name: str) -> Decimal:
@@ -101,7 +102,9 @@ def _apply(state: LedgerState, t: Tx) -> None:
         held = pos.quantity if pos else ZERO
         if qty > held:
             raise LedgerError(f"cannot sell {qty} {t.symbol}: holds {held}")
-        state.realized[key] = state.realized.get(key, ZERO) + (price - pos.avg_cost) * qty - t.fee
+        gain = (price - pos.avg_cost) * qty - t.fee
+        state.realized[key] = state.realized.get(key, ZERO) + gain
+        state.tx_realized[t.id] = gain
         _add_cash(state, t.account_id, t.currency, qty * price - t.fee)
         pos.quantity = held - qty
         if pos.quantity == ZERO:
