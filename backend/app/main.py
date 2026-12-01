@@ -249,7 +249,7 @@ def create_app(
         try:
             sym = normalize_stock_symbol(symbol)
         except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
+            raise HTTPException(status_code=422, detail=str(exc)) from None
         series = price_provider.history(sym)
         return json_safe(
             {
