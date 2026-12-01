@@ -1,0 +1,181 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { App } from "./App";
+import { api } from "./api";
+import type { PortfolioSummary, PortfolioDetail, WatchRow } from "./types";
+
+const summary: PortfolioSummary = {
+  id: 1,
+  name: "Momentum A",
+  kind: "simulation",
+  status: "active",
+  starting_cash: 10000,
+  start_date: "2026-01-01",
+  end_date: "2026-01-10",
+  current_date: "2026-01-02",
+  total_value: 10500,
+  return_pct: 5,
+  holdings_count: 1,
+  last_error: null,
+};
+
+const detail: PortfolioDetail = {
+  ...summary,
+  cash: 9000,
+  position_pct: 0.1,
+  universe: ["AAPL"],
+  holdings: [
+    { symbol: "AAPL", quantity: 20, avg_cost: 50, price: 55, value: 1100, unrealized_pnl: 100, realized_pnl: 0 },
+  ],
+  allocation: [
+    { symbol: "AAPL", value: 1100, weight_pct: 10.5 },
+    { symbol: "CASH", value: 9000, weight_pct: 89.5 },
+  ],
+  metrics: {
+    return_pct: 5,
+    cagr_pct: 12.3,
+    max_drawdown_pct: -4.2,
+    volatility_pct: 15.1,
+    benchmark_return_pct: 3.4,
+  },
+  decisions: [{ date: "2026-01-02", symbol: "AAPL", decision: "BUY", reasoning: "Momentum" }],
+  trades: [
+    {
+      date: "2026-01-02",
+      symbol: "AAPL",
+      side: "BUY",
+      quantity: 20,
+      price: 50,
+      amount: 1000,
+      fee: 0,
+      realized_pnl: 0,
+      source: "simulation",
+      reason: "Momentum",
+    },
+  ],
+  snapshots: [{ date: "2026-01-02", cash: 9000, holdings_value: 1500, total_value: 10500 }],
+};
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.spyOn(api, "listPortfolios").mockResolvedValue([summary]);
+});
+
+describe("portfolio list", () => {
+  it("shows a snapshot row for each portfolio with value and return", async () => {
+    render(<App />);
+    const row = await screen.findByRole("row", { name: /Momentum A/ });
+    expect(within(row).getByText("10,500.00")).toBeInTheDocument();
+    expect(within(row).getByText("5.00%")).toBeInTheDocument();
+  });
+
+  it("opens a portfolio's detail when its row is clicked", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(detail);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Momentum A" })).toBeInTheDocument());
+    expect(screen.getAllByText("AAPL").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Momentum").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /back/i })).toBeInTheDocument();
+  });
+});
+
+describe("portfolio detail", () => {
+  it("shows performance metrics and benchmark comparison", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(detail);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+
+    await screen.findByRole("heading", { name: "Momentum A" });
+    expect(screen.getByText("CAGR")).toBeInTheDocument();
+    expect(screen.getByText("12.30%")).toBeInTheDocument();
+    expect(screen.getByText("Max drawdown")).toBeInTheDocument();
+    expect(screen.getByText("-4.20%")).toBeInTheDocument();
+    expect(screen.getByText("S&P 500 return")).toBeInTheDocument();
+    expect(screen.getByText("3.40%")).toBeInTheDocument();
+  });
+
+  it("shows the allocation table including cash", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(detail);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+
+    await screen.findByRole("heading", { name: "Momentum A" });
+    expect(screen.getByText("89.50%")).toBeInTheDocument();
+    expect(screen.getByText("CASH")).toBeInTheDocument();
+  });
+
+  it("records a manual trade on a real portfolio", async () => {
+    const real: PortfolioDetail = { ...detail, kind: "real", end_date: null, holdings: [], allocation: [], trades: [], decisions: [], snapshots: [] };
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(real);
+    const addTrade = vi.spyOn(api, "addTrade").mockResolvedValue({ id: 1, symbol: "MSFT", side: "BUY", quantity: 5, price: 100 });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+
+    await userEvent.selectOptions(screen.getByLabelText(/side/i), "BUY");
+    await userEvent.type(screen.getByLabelText(/symbol/i), "msft");
+    await userEvent.type(screen.getByLabelText(/quantity/i), "5");
+    await userEvent.type(screen.getByLabelText(/^price/i), "100");
+    await userEvent.type(screen.getByLabelText(/date/i), "2026-01-02");
+    await userEvent.click(screen.getByRole("button", { name: /add trade/i }));
+
+    await waitFor(() => expect(addTrade).toHaveBeenCalledTimes(1));
+    expect(addTrade.mock.calls[0][1]).toMatchObject({ side: "BUY", symbol: "MSFT", quantity: 5, price: 100, fee: 0 });
+  });
+
+  it("does not show the trade form on simulation portfolios", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(detail);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+    expect(screen.queryByRole("button", { name: /add trade/i })).toBeNull();
+  });
+});
+
+describe("watchlist", () => {
+  it("shows each watched stock with its decision and reasoning", async () => {
+    const rows: WatchRow[] = [{ symbol: "MSFT", decision: "SELL", reasoning: "Overvalued", error: null }];
+    vi.spyOn(api, "listWatchlist").mockResolvedValue(rows);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /watchlist/i }));
+
+    expect(await screen.findByText("MSFT")).toBeInTheDocument();
+    expect(screen.getByText("Overvalued")).toBeInTheDocument();
+    expect(screen.getByText("SELL")).toBeInTheDocument();
+  });
+});
+
+describe("create portfolio", () => {
+  it("posts the form values and reloads the list", async () => {
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([]);
+    const create = vi.spyOn(api, "createPortfolio").mockResolvedValue(summary);
+    render(<App />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /new portfolio/i }));
+    await userEvent.type(screen.getByLabelText(/name/i), "Momentum A");
+    await userEvent.type(screen.getByLabelText(/starting cash/i), "10000");
+    await userEvent.type(screen.getByLabelText(/start date/i), "2026-01-01");
+    await userEvent.type(screen.getByLabelText(/end date/i), "2026-01-10");
+    await userEvent.type(screen.getByLabelText(/universe/i), "AAPL, MSFT");
+    await userEvent.click(screen.getByRole("button", { name: /create/i }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0]).toMatchObject({
+      name: "Momentum A",
+      kind: "simulation",
+      starting_cash: 10000,
+      universe: ["AAPL", "MSFT"],
+    });
+  });
+
+  it("hides the end date for real holdings", async () => {
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([]);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /new portfolio/i }));
+    await userEvent.selectOptions(screen.getByLabelText(/kind/i), "real");
+    expect(screen.queryByLabelText(/end date/i)).toBeNull();
+  });
+});

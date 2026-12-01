@@ -1,0 +1,49 @@
+import type {
+  CreatePortfolioInput,
+  PortfolioDetail,
+  PortfolioSummary,
+  TradeInput,
+  WatchRow,
+} from "./types";
+
+const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") detail = `: ${body.detail}`;
+    } catch {
+      // body was not JSON; keep the status-only message
+    }
+    throw new Error(`${init?.method ?? "GET"} ${path} failed (${res.status})${detail}`);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  listPortfolios: () => request<PortfolioSummary[]>("/portfolios"),
+  getPortfolio: (id: number) => request<PortfolioDetail>(`/portfolios/${id}`),
+  createPortfolio: (input: CreatePortfolioInput) =>
+    request<PortfolioSummary>("/portfolios", { method: "POST", body: JSON.stringify(input) }),
+  tickPortfolio: (id: number) =>
+    request<PortfolioDetail>(`/portfolios/${id}/tick`, { method: "POST" }),
+  addTrade: (id: number, input: TradeInput) =>
+    request<{ id: number; symbol: string; side: string; quantity: number; price: number }>(
+      `/portfolios/${id}/trades`,
+      { method: "POST", body: JSON.stringify(input) },
+    ),
+  exportUrl: (id: number) => `${BASE_URL}/portfolios/${id}/export.csv`,
+  listWatchlist: (asOf?: string) =>
+    request<WatchRow[]>(`/watchlist${asOf ? `?as_of=${asOf}` : ""}`),
+  addWatch: (symbol: string) =>
+    request<{ symbol: string }>("/watchlist", { method: "POST", body: JSON.stringify({ symbol }) }),
+  removeWatch: (symbol: string) =>
+    request<void>(`/watchlist/${encodeURIComponent(symbol)}`, { method: "DELETE" }),
+};

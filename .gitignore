@@ -1,0 +1,30 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Node / frontend build
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Local data: database, backups, imports, price files. Never commit.
+data/
+backend/data/
+backups/
+*.db
+*.db.bak
+*.bak
+imports/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Tool and screenshot output
+.playwright-mcp/
+/*.png
+.DS_Store

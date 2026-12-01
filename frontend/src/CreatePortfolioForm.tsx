@@ -1,0 +1,124 @@
+import { useState, type FormEvent } from "react";
+import { api } from "./api";
+import type { PortfolioKind, PortfolioSummary } from "./types";
+
+interface Props {
+  onCreated: (p: PortfolioSummary) => void;
+  onCancel: () => void;
+}
+
+export function CreatePortfolioForm({ onCreated, onCancel }: Props) {
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<PortfolioKind>("simulation");
+  const [startingCash, setStartingCash] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [positionPct, setPositionPct] = useState("10");
+  const [universe, setUniverse] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const isSimulation = kind === "simulation";
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const symbols = universe
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
+      const created = await api.createPortfolio({
+        name: name.trim(),
+        kind,
+        starting_cash: Number(startingCash),
+        start_date: startDate,
+        ...(isSimulation ? { end_date: endDate } : {}),
+        position_pct: Number(positionPct) / 100,
+        universe: symbols,
+      });
+      onCreated(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create portfolio");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit}>
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      <div className="form-grid">
+        <label className="field full">
+          Name
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Growth 2026" required />
+        </label>
+        <label className="field">
+          Kind
+          <span className="hint">Simulation runs decisions automatically; real holdings are trades you record</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value as PortfolioKind)}>
+            <option value="simulation">Simulation</option>
+            <option value="real">Real holdings</option>
+          </select>
+        </label>
+        <label className="field">
+          Starting cash
+          <input
+            type="number"
+            min="0"
+            step="any"
+            placeholder="10000"
+            value={startingCash}
+            onChange={(e) => setStartingCash(e.target.value)}
+            required
+          />
+        </label>
+        <label className="field">
+          Position size
+          <span className="hint">Percent of total value spent per BUY (simulation)</span>
+          <input
+            type="number"
+            min="1"
+            max="100"
+            step="any"
+            value={positionPct}
+            onChange={(e) => setPositionPct(e.target.value)}
+            required
+          />
+        </label>
+        <label className="field">
+          Start date
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+        </label>
+        {isSimulation && (
+          <label className="field">
+            End date
+            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+          </label>
+        )}
+        <label className="field full">
+          Universe
+          <span className="hint">
+            {isSimulation
+              ? "Comma-separated stock tickers the decision service will evaluate"
+              : "Optional: stock tickers you plan to watch"}
+          </span>
+          <input
+            value={universe}
+            onChange={(e) => setUniverse(e.target.value)}
+            placeholder="AAPL, MSFT, NVDA"
+            required={isSimulation}
+          />
+        </label>
+      </div>
+      <div className="form-actions">
+        <button type="submit" className="btn" disabled={saving}>
+          {saving ? "Creating…" : "Create"}
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,106 @@
+export type Decision = "BUY" | "SELL" | "HOLD";
+export type PortfolioKind = "simulation" | "real";
+
+export interface PortfolioSummary {
+  id: number;
+  name: string;
+  kind: PortfolioKind;
+  status: "active" | "completed";
+  starting_cash: number;
+  start_date: string;
+  end_date: string | null;
+  current_date: string;
+  total_value: number;
+  return_pct: number;
+  holdings_count: number;
+  last_error: string | null;
+}
+
+export interface HoldingRow {
+  symbol: string;
+  quantity: number;
+  avg_cost: number;
+  price: number;
+  value: number;
+  unrealized_pnl: number;
+  realized_pnl: number;
+}
+
+export interface DecisionRecord {
+  date: string;
+  symbol: string;
+  decision: Decision;
+  reasoning: string;
+}
+
+export interface TradeRecord {
+  date: string;
+  symbol: string;
+  side: "BUY" | "SELL";
+  quantity: number;
+  price: number;
+  amount: number;
+  fee: number;
+  realized_pnl: number;
+  source: "simulation" | "manual";
+  reason: string;
+}
+
+export interface Snapshot {
+  date: string;
+  cash: number;
+  holdings_value: number;
+  total_value: number;
+}
+
+export interface AllocationRow {
+  symbol: string;
+  value: number;
+  weight_pct: number;
+}
+
+export interface Metrics {
+  return_pct: number | null;
+  cagr_pct: number | null;
+  max_drawdown_pct: number | null;
+  volatility_pct: number | null;
+  benchmark_return_pct: number | null;
+}
+
+export interface PortfolioDetail extends PortfolioSummary {
+  cash: number;
+  position_pct: number;
+  universe: string[];
+  holdings: HoldingRow[];
+  allocation: AllocationRow[];
+  metrics: Metrics;
+  decisions: DecisionRecord[];
+  trades: TradeRecord[];
+  snapshots: Snapshot[];
+}
+
+export interface CreatePortfolioInput {
+  name: string;
+  kind: PortfolioKind;
+  starting_cash: number;
+  start_date: string;
+  end_date?: string;
+  position_pct: number;
+  universe: string[];
+}
+
+export interface TradeInput {
+  side: "BUY" | "SELL";
+  symbol: string;
+  quantity: number;
+  price: number;
+  fee: number;
+  date: string;
+}
+
+export interface WatchRow {
+  symbol: string;
+  decision: Decision | null;
+  reasoning: string | null;
+  error: string | null;
+}
