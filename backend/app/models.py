@@ -41,6 +41,11 @@ class Portfolio(Base):
     universe: Mapped[str] = mapped_column(Text)  # comma-separated symbols
     status: Mapped[str] = mapped_column(String(20))  # active | completed
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    strategy: Mapped[str] = mapped_column(String(60), default="Manual")
+    trigger_json: Mapped[str] = mapped_column(Text, default='{"type":"daily","time":"16:30"}')
+    parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    forked_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    changed: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     holdings: Mapped[list[Holding]] = relationship(cascade="all, delete-orphan")
 

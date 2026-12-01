@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -19,15 +19,17 @@ from sqlalchemy import select
 from app.db import Base, make_engine, make_session_factory
 from app.decision_client import DecisionClient, build_decision_client
 from app.migrate import migrate_database
-from app.models import Decision, Portfolio, Snapshot, Trade, WatchlistItem
+from app.models import Decision, Holding, Portfolio, Snapshot, Trade, WatchlistItem
 from app.money import json_safe
 from app.portfolio_math import benchmark_return, compute_metrics
 from app.prices import CsvPriceProvider, PriceProvider
 from app.security import LocalOnlyMiddleware, local_origins
 from app.settings import Settings
 from app.simulator import tick, tick_all
+from app.strategies import STRATEGIES, list_strategies, strategy_defaults
 from app.symbols import normalize_stock_symbol
 from app.trading import record_manual_trade
+from app.triggers import DEFAULT_TRIGGER, Trigger, dump_trigger, parse_trigger, trigger_json, trigger_label
 from app.valuation import value_holdings
 
 BENCHMARK = "^GSPC"  # S&P 500 index price file: GSPC.csv
@@ -39,13 +41,29 @@ class PortfolioCreate(BaseModel):
     starting_cash: Decimal = Field(gt=0)
     start_date: date
     end_date: date | None = None
-    position_pct: Decimal = Field(default=Decimal("0.10"), gt=0, le=1)
+    strategy: str = "Manual"
+    trigger: Trigger | None = None
+    position_pct: Decimal | None = None  # None: use the strategy's default
     universe: list[str] = Field(default_factory=list)
 
     @field_validator("universe")
     @classmethod
     def _stock_symbols(cls, v: list[str]) -> list[str]:
         return [normalize_stock_symbol(s) for s in v]
+
+    @field_validator("strategy")
+    @classmethod
+    def _known_strategy(cls, v: str) -> str:
+        if v not in STRATEGIES:
+            raise ValueError(f"unknown strategy {v!r}")
+        return v
+
+    @field_validator("position_pct")
+    @classmethod
+    def _position_range(cls, v: Decimal | None) -> Decimal | None:
+        if v is not None and not (Decimal(0) <= v <= Decimal(1)):
+            raise ValueError("position_pct must be between 0 and 1")
+        return v
 
     @model_validator(mode="after")
     def _kind_rules(self):
@@ -54,10 +72,28 @@ class PortfolioCreate(BaseModel):
                 raise ValueError("simulation portfolios need an end_date")
             if self.end_date <= self.start_date:
                 raise ValueError("end_date must be after start_date")
-            if not self.universe:
-                raise ValueError("simulation portfolios need at least one symbol in the universe")
         elif self.end_date is not None:
             raise ValueError("real portfolios do not have an end_date")
+        return self
+
+
+class CopyCreate(BaseModel):
+    """A changed strategy or trigger always produces a copy. The original is never edited."""
+
+    strategy: str | None = None
+    trigger: Trigger | None = None
+
+    @field_validator("strategy")
+    @classmethod
+    def _known_strategy(cls, v: str | None) -> str | None:
+        if v is not None and v not in STRATEGIES:
+            raise ValueError(f"unknown strategy {v!r}")
+        return v
+
+    @model_validator(mode="after")
+    def _one_change(self):
+        if self.strategy is None and self.trigger is None:
+            raise ValueError("give a new strategy or a new trigger")
         return self
 
 
@@ -153,6 +189,12 @@ def create_app(
             "return_pct": (total / p.starting_cash - 1) * 100,
             "holdings_count": len(p.holdings),
             "last_error": p.last_error,
+            "strategy": p.strategy,
+            "trigger": trigger_json(parse_trigger(p.trigger_json)),
+            "trigger_label": trigger_label(parse_trigger(p.trigger_json)),
+            "parent_id": p.parent_id,
+            "forked_on": p.forked_on.isoformat() if p.forked_on else None,
+            "changed": p.changed,
         }
 
     def realized_by_symbol(session, portfolio_id: int) -> dict[str, Decimal]:
@@ -165,6 +207,12 @@ def create_app(
 
     @app.post("/portfolios", status_code=201)
     def create_portfolio(body: PortfolioCreate) -> dict:
+        defaults = strategy_defaults(body.strategy)
+        universe = body.universe or defaults.universe
+        if body.kind == "simulation" and not universe:
+            raise HTTPException(
+                status_code=422, detail="simulation portfolios need at least one symbol in the universe"
+            )
         with session_factory() as s:
             p = Portfolio(
                 name=body.name,
@@ -174,14 +222,96 @@ def create_app(
                 start_date=body.start_date,
                 end_date=body.end_date,
                 current_date=body.start_date,
-                position_pct=body.position_pct,
-                universe=",".join(body.universe),
+                position_pct=body.position_pct if body.position_pct is not None else defaults.position_pct,
+                universe=",".join(universe),
                 status="active",
                 last_error=None,
+                strategy=body.strategy,
+                trigger_json=dump_trigger(body.trigger or DEFAULT_TRIGGER),
             )
             s.add(p)
             s.commit()
             return json_safe(summary(s, p))
+
+    def root_of(session, p: Portfolio) -> int:
+        seen: set[int] = set()
+        while p.parent_id is not None and p.id not in seen:
+            seen.add(p.id)
+            parent = session.get(Portfolio, p.parent_id)
+            if parent is None:
+                break
+            p = parent
+        return p.id
+
+    @app.get("/strategies")
+    def strategies() -> list[dict]:
+        return list_strategies()
+
+    @app.get("/portfolios/{portfolio_id}/family")
+    def family(portfolio_id: int) -> list[dict]:
+        with session_factory() as s:
+            p = s.get(Portfolio, portfolio_id)
+            if p is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            root = root_of(s, p)
+            members = [
+                x for x in s.execute(select(Portfolio).order_by(Portfolio.id)).scalars() if root_of(s, x) == root
+            ]
+            return json_safe([summary(s, x) for x in members])
+
+    @app.post("/portfolios/{portfolio_id}/copies", status_code=201)
+    def create_copy(portfolio_id: int, body: CopyCreate) -> dict:
+        with session_factory() as s:
+            src = s.get(Portfolio, portfolio_id)
+            if src is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            fork_date = src.current_date
+            values = value_holdings(s, src.holdings, src.id, fork_date, price_provider)
+            total = src.cash + sum((v["value"] for v in values.values()), Decimal(0))
+
+            new_strategy = body.strategy if body.strategy is not None else src.strategy
+            defaults = strategy_defaults(new_strategy)
+            old_trigger = parse_trigger(src.trigger_json)
+            new_trigger = body.trigger if body.trigger is not None else old_trigger
+            new_trigger_json = dump_trigger(new_trigger)
+
+            changed_parts = []
+            if body.strategy is not None and body.strategy != src.strategy:
+                changed_parts.append(f"strategy {src.strategy} → {body.strategy}")
+            if new_trigger_json != src.trigger_json:
+                changed_parts.append(f"trigger {trigger_label(old_trigger)} → {trigger_label(new_trigger)}")
+            if not changed_parts:
+                raise HTTPException(status_code=422, detail="Choose a different strategy or trigger")
+
+            end = src.end_date if src.kind == "simulation" else fork_date + timedelta(days=365)
+            if end is None or end <= fork_date:
+                raise HTTPException(status_code=422, detail="The copy would end before it starts")
+            universe = ",".join(defaults.universe) if body.strategy is not None and defaults.universe else src.universe
+            if not universe:
+                raise HTTPException(status_code=422, detail="Simulated copies need at least one symbol in the universe")
+
+            copy = Portfolio(
+                name=f"{src.name} (copy)",
+                kind="simulation",
+                strategy=new_strategy,
+                trigger_json=new_trigger_json,
+                starting_cash=total,
+                cash=src.cash,
+                start_date=fork_date,
+                end_date=end,
+                current_date=fork_date,
+                position_pct=defaults.position_pct if body.strategy is not None else src.position_pct,
+                universe=universe,
+                status="active",
+                last_error=None,
+                parent_id=src.id,
+                forked_on=fork_date,
+                changed=", ".join(changed_parts),
+            )
+            copy.holdings = [Holding(symbol=h.symbol, quantity=h.quantity, avg_cost=h.avg_cost) for h in src.holdings]
+            s.add(copy)
+            s.commit()
+            return json_safe(summary(s, copy))
 
     @app.get("/portfolios")
     def list_portfolios() -> list[dict]:
