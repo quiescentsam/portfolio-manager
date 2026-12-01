@@ -61,6 +61,7 @@ export function LedgerPanel({ portfolioId, onChanged }: Props) {
   const [ratio, setRatio] = useState("");
   const [currency2, setCurrency2] = useState<"CAD" | "USD">("USD");
   const [amount2, setAmount2] = useState("");
+  const [fxRate, setFxRate] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
 
@@ -121,6 +122,7 @@ export function LedgerPanel({ portfolioId, onChanged }: Props) {
     if (needs.includes("currency2")) body.currency2 = currency2;
     if (needs.includes("amount2")) body.amount2 = num(amount2);
     if (needs.includes("to_account_id")) body.to_account_id = accounts.find((a) => a.id !== accountId)?.id ?? null;
+    if (currency !== "CAD") body.fx_rate = num(fxRate);
     try {
       await api.addTransaction(portfolioId, body);
       setSymbol("");
@@ -284,6 +286,13 @@ export function LedgerPanel({ portfolioId, onChanged }: Props) {
               <option value="USD">USD</option>
             </select>
           </label>
+          {currency !== "CAD" && (
+            <label className="field">
+              FX rate to CAD
+              <span className="hint">The rate you used that day. It is stored with this entry and not changed later.</span>
+              <input type="number" min="0" step="any" value={fxRate} onChange={(e) => setFxRate(e.target.value)} required />
+            </label>
+          )}
           {needs.includes("symbol") && (
             <label className="field">
               Entry symbol

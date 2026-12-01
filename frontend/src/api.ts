@@ -4,6 +4,7 @@ import type {
   PortfolioDetail,
   PortfolioSummary,
   AccountRow,
+  FxRateRow,
   HistoryRow,
   LedgerTx,
   NewLedgerTx,
@@ -61,6 +62,9 @@ export const api = {
   deleteTransaction: (txId: number) => request<void>(`/transactions/${txId}`, { method: "DELETE" }),
   undoLast: (id: number) => request<{ undone_entry: number; action: string }>(`/portfolios/${id}/undo`, { method: "POST" }),
   history: (id: number) => request<HistoryRow[]>(`/portfolios/${id}/history`),
+  listFxRates: () => request<FxRateRow[]>("/fx-rates"),
+  addFxRate: (body: { pair: "USDCAD"; date: string; rate: number; source: "manual" }) =>
+    request<FxRateRow>("/fx-rates", { method: "POST", body: JSON.stringify(body) }),
   getSecurityPrices: (symbol: string) =>
     request<SecurityPrices>(`/securities/${encodeURIComponent(symbol)}/prices`),
   listWatchlist: (asOf?: string) =>

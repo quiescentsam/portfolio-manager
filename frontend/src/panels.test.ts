@@ -96,3 +96,20 @@ describe("currencyView: amounts are only converted when a rate exists", () => {
     expect(currencyView(usdOnly, 0, "USD").lines).toEqual(["Total: 50.00 USD"]);
   });
 });
+
+describe("currencyView with a stored USD/CAD rate", () => {
+  const rows = [
+    { symbol: "RY.TO", quantity: 2, avg_cost: 1, price: 110, value: 220, unrealized_pnl: 0, realized_pnl: 0 },
+    { symbol: "AAPL", quantity: 1, avg_cost: 1, price: 105, value: 105, unrealized_pnl: 0, realized_pnl: 0 },
+  ];
+  it("converts USD into CAD at the stored rate", () => {
+    const out = currencyView(rows, 50, "CAD", 1.4);
+    expect(out.needsFx).toBe(false);
+    expect(out.lines).toEqual([`Total: ${(220 + 50 + 105 * 1.4).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CAD`]);
+  });
+  it("converts CAD into USD at the stored rate", () => {
+    const out = currencyView(rows, 0, "USD", 1.4);
+    expect(out.needsFx).toBe(false);
+    expect(out.lines[0]).toMatch(/^Total: .* USD$/);
+  });
+});

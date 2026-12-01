@@ -142,6 +142,7 @@ export function currencyView(
   rows: HoldingRow[],
   cashCad: number,
   view: DisplayCurrency,
+  usdCad?: number, // CAD per 1 USD on the day, from the FX store; undefined when no rate is stored
 ): { lines: string[]; needsFx: boolean } {
   const cad = rows.filter((r) => currencyOf(r.symbol) === "CAD").reduce((s, r) => s + r.value, 0);
   const usd = rows.filter((r) => currencyOf(r.symbol) === "USD").reduce((s, r) => s + r.value, 0);
@@ -157,14 +158,14 @@ export function currencyView(
   }
 
   if (view === "CAD") {
-    if (hasUsd) return { lines: [`Showing USD holdings in CAD needs an FX rate (Phase 3).`], needsFx: true };
-    return { lines: [`Total: ${money2(cad + cashCad, "CAD")}`], needsFx: false };
+    if (hasUsd && usdCad === undefined) return { lines: [`Showing USD holdings in CAD needs an FX rate.`], needsFx: true };
+    return { lines: [`Total: ${money2(cad + cashCad + usd * (usdCad ?? 0), "CAD")}`], needsFx: false };
   }
 
-  if (hasCad || cashCad > 0) {
-    return { lines: [`Showing CAD amounts in USD needs an FX rate (Phase 3).`], needsFx: true };
+  if ((hasCad || cashCad > 0) && usdCad === undefined) {
+    return { lines: [`Showing CAD amounts in USD needs an FX rate.`], needsFx: true };
   }
-  return { lines: [`Total: ${money2(usd, "USD")}`], needsFx: false };
+  return { lines: [`Total: ${money2(usd + (cad + cashCad) / (usdCad ?? 1), "USD")}`], needsFx: false };
 }
 
 /** Portfolio kind as a tag: simulated portfolios take trades from the simulation; the others are recorded by hand. */

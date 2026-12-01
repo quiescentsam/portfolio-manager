@@ -74,6 +74,7 @@ beforeEach(() => {
   vi.spyOn(api, "listPortfolios").mockResolvedValue([summary]);
   vi.spyOn(api, "listStrategies").mockResolvedValue(strategies);
   vi.spyOn(api, "getFamily").mockResolvedValue([summary]);
+  vi.spyOn(api, "listFxRates").mockResolvedValue([]);
 });
 
 describe("portfolio list", () => {
@@ -395,7 +396,7 @@ describe("ledger: transactions on a real portfolio", () => {
   const opening = {
     id: 1, type: "opening_balance" as const, date: "2026-01-01", account_id: 1, to_account_id: null, symbol: null,
     currency: "CAD" as const, quantity: null, price: null, fee: 0, amount: 1000, amount2: null, currency2: null,
-    ratio: null, notes: null, revision: 1,
+    ratio: null, notes: null, revision: 1, fx_rate: null,
   };
 
   beforeEach(() => {
@@ -436,5 +437,33 @@ describe("ledger: transactions on a real portfolio", () => {
     await screen.findByRole("heading", { name: "Momentum A" });
     await userEvent.click(await screen.findByRole("button", { name: /undo last change/i }));
     await waitFor(() => expect(undo).toHaveBeenCalledWith(1));
+  });
+});
+
+describe("FX: rates on entries and on Home", () => {
+  it("a USD ledger entry asks for the FX rate to CAD", async () => {
+    const realSummary = { ...summary, kind: "real" as const };
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([realSummary]);
+    vi.spyOn(api, "getPortfolio").mockResolvedValue({ ...detail, kind: "real", end_date: null, holdings: [], trades: [], snapshots: [] });
+    vi.spyOn(api, "listTransactions").mockResolvedValue([]);
+    vi.spyOn(api, "listAccounts").mockResolvedValue([{ id: 1, name: "Main", type: "non-registered", institution: null, base_currency: "CAD" }]);
+    vi.spyOn(api, "history").mockResolvedValue([]);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+    expect(screen.queryByLabelText(/fx rate to cad/i)).toBeNull();
+    await userEvent.selectOptions(await screen.findByLabelText(/^currency$/i), "USD");
+    expect(screen.getByLabelText(/fx rate to cad/i)).toBeInTheDocument();
+  });
+
+  it("saving a USD/CAD rate on Home sends it to the store", async () => {
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([]);
+    const add = vi.spyOn(api, "addFxRate").mockResolvedValue({ pair: "USDCAD", date: "2026-01-02", rate: 1.36, source: "manual" });
+    render(<App />);
+    const rate = await screen.findByLabelText(/cad per 1 usd/i);
+    await userEvent.type(rate, "1.36");
+    await userEvent.click(screen.getByRole("button", { name: /save rate/i }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    expect(add.mock.calls[0][0]).toMatchObject({ pair: "USDCAD", rate: 1.36, source: "manual" });
   });
 });

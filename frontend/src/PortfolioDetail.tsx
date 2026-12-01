@@ -29,6 +29,7 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
   const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const [displayCcy, setDisplayCcy] = useState<DisplayCurrency>("CAD");
+  const [usdCad, setUsdCad] = useState<number | undefined>(undefined); // latest stored USD/CAD rate
   const sortTh = (key: SortKey, label: string, align = "") => (
     <th className={align}>
       <button
@@ -46,6 +47,23 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
       </button>
     </th>
   );
+
+  useEffect(() => {
+    let active = true;
+    api
+      .listFxRates()
+      .then((rates) => {
+        if (!active) return;
+        const usd = rates.filter((r) => r.pair === "USDCAD").sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+        setUsdCad(usd?.rate);
+      })
+      .catch(() => {
+        // no rate stored: conversions say so
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -137,7 +155,7 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
             </label>
           </div>
           {(() => {
-            const out = currencyView(p.holdings, p.cash, displayCcy);
+            const out = currencyView(p.holdings, p.cash, displayCcy, usdCad);
             return out.lines.map((line) => (
               <div key={line} className={out.needsFx ? "alert alert-info" : "row"}>
                 {line}

@@ -179,6 +179,7 @@ export interface LedgerTx {
   ratio: number | null;
   notes: string | null;
   revision: number;
+  fx_rate: number | null;
 }
 
 export interface NewLedgerTx {
@@ -196,6 +197,7 @@ export interface NewLedgerTx {
   currency2?: "CAD" | "USD" | null;
   ratio?: number | null;
   notes?: string | null;
+  fx_rate?: number | null;
 }
 
 export interface HistoryRow {
@@ -204,4 +206,11 @@ export interface HistoryRow {
   entity_id: number | null;
   undone: boolean;
   at: string;
+}
+
+export interface FxRateRow {
+  pair: "USDCAD";
+  date: string;
+  rate: number;
+  source: "manual" | "csv";
 }

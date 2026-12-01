@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { CreatePortfolioForm } from "./CreatePortfolioForm";
 import { money, percent, setHidden } from "./format";
+import { FxRates } from "./FxRates";
 import { HomeDashboard } from "./HomeDashboard";
 import { PortfolioDetail } from "./PortfolioDetail";
 import { PortfolioList } from "./PortfolioList";
@@ -171,6 +172,7 @@ const open = (id: number) => setView({ kind: "detail", id });
               </div>
             </div>
             {portfolios.length > 0 && <HomeDashboard portfolios={portfolios} />}
+            <FxRates />
             <div className="card section">
               <PortfolioList portfolios={portfolios} onOpen={open} />
             </div>
