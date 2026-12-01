@@ -21,7 +21,24 @@ export function Watchlist() {
   }
 
   useEffect(() => {
-    refresh();
+    let active = true;
+    api
+      .listWatchlist()
+      .then((list) => {
+        if (active) {
+          setRows(list);
+          setError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load watchlist");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function onAdd(e: FormEvent) {

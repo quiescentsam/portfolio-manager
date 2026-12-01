@@ -6,7 +6,8 @@ import type {
   WatchRow,
 } from "./types";
 
-const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+// Same origin in production (the API serves the built UI). In development Vite proxies API paths.
+const BASE_URL = import.meta.env.VITE_API_URL ?? "";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {

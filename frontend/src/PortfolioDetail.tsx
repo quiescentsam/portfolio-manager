@@ -25,7 +25,21 @@ export function PortfolioDetail({ portfolioId, onBack }: Props) {
   }
 
   useEffect(() => {
-    load();
+    let active = true;
+    api
+      .getPortfolio(portfolioId)
+      .then((detail) => {
+        if (active) {
+          setP(detail);
+          setError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load portfolio");
+      });
+    return () => {
+      active = false;
+    };
   }, [portfolioId]);
 
   async function onTick() {

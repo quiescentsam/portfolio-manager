@@ -27,7 +27,21 @@ export function App() {
   }
 
   useEffect(() => {
-    refresh();
+    let active = true;
+    api
+      .listPortfolios()
+      .then((list) => {
+        if (active) {
+          setPortfolios(list);
+          setError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load portfolios");
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
