@@ -40,6 +40,28 @@ class CsvPriceProvider:
         self._cache[symbol] = series
         return series
 
+    def bars(self, symbol: str) -> list[dict]:
+        """Open, high, low and close per day, when the file has those columns. Otherwise []."""
+        path = self._dir / f"{symbol.upper()}.csv"
+        if not path.exists():
+            return []
+        with path.open(newline="") as f:
+            reader = csv.DictReader(f)
+            fields = set(reader.fieldnames or [])
+            if not {"open", "high", "low", "close"} <= fields:
+                return []
+            rows = [
+                {
+                    "date": date.fromisoformat(r["date"]),
+                    "open": to_decimal(r["open"]),
+                    "high": to_decimal(r["high"]),
+                    "low": to_decimal(r["low"]),
+                    "close": to_decimal(r["close"]),
+                }
+                for r in reader
+            ]
+        return sorted(rows, key=lambda b: b["date"])
+
     def history(self, symbol: str) -> list[tuple[date, Decimal]]:
         series = self._load(symbol.upper())
         if series is None:

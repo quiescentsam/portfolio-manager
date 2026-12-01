@@ -48,6 +48,9 @@ class FakePriceProvider:
     def get_close(self, symbol, on):
         return self.prices.get((symbol, on.isoformat()))
 
+    def bars(self, symbol):
+        return []
+
     def history(self, symbol):
         rows = [(date.fromisoformat(d), c) for (s, d), c in self.prices.items() if s == symbol]
         return sorted(rows)

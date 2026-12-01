@@ -251,11 +251,23 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         series = price_provider.history(sym)
+        bars = price_provider.bars(sym)
         return json_safe(
             {
                 "symbol": sym,
                 "available": bool(series),
                 "points": [{"date": d.isoformat(), "close": c} for d, c in series],
+                "candles_available": bool(bars),
+                "bars": [
+                    {
+                        "date": b["date"].isoformat(),
+                        "open": b["open"],
+                        "high": b["high"],
+                        "low": b["low"],
+                        "close": b["close"],
+                    }
+                    for b in bars
+                ],
                 "message": None
                 if series
                 else f"No price data for {sym}. Add data/prices/{sym}.csv, or connect a price provider (Phase 2e).",
