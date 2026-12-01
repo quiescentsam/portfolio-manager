@@ -352,15 +352,17 @@ Phases 3–5 contain most of the feature volume. Expect each sub-phase to take a
 4. **Missing decision service:** the watchlist and decision views show "Decision service not configured" (or the specific error). They never show HOLD or any other decision unless the service returned one. The HOLD stub is removed in Phase 2.
 5. **Benchmark:** `^GSPC` is accepted as a benchmark when `^SP500TR` is unavailable, labelled as price-only everywhere it appears.
 
+3. **Simulation is a feature of a portfolio, not a separate portfolio type.** Starting point from you: all portfolios are simulation portfolios. Each simulated day, the decision service's decision and reasoning for each stock drives a simulated BUY or SELL at that day's price. Simulated trades are labelled "Simulated" everywhere and never change cash or holdings of real money.
+   **Conflict to resolve:** the brief says signals never create a transaction, and real holdings are entered by hand. If every portfolio simulates, a real portfolio would receive simulated trades, which mixes simulated and real history. Proposed resolution: simulation is a per-portfolio switch, and simulated trades are kept in a separate ledger that never mixes with recorded transactions. Confirm.
+6. **Charting library: TradingView Lightweight Charts, approved.** Attribution notice required; checked from the licence text when added in Phase 2.
+
 ### Open
-3. **Simulation.** What it does today: for each simulated day, the app asks the decision service for a decision and reasoning on every stock in the portfolio's universe. A BUY or SELL is executed as a simulated trade at that day's price from the price file, with position size set by the portfolio's percentage. A daily snapshot is saved, so the value curve builds up. It never touches real portfolios and never uses real money.
-   My recommendation: keep it as a separate kind of portfolio, labelled "Simulated" everywhere, with its own section of the UI. It never reads or writes real holdings. It is the only place where a decision creates a trade, and that is allowed only because the trade is simulated. Signals in the rest of the app stay read-only information. Please confirm, or tell me to remove simulation.
-6. **Charting library.** Recommendation in § 1: TradingView Lightweight Charts, pending your approval.
+None blocking Phase 1a.
 
 ### Open questions carried forward
 7. **Pre-2017 FX (blocks Phase 2e for historical CAD/USD).** If Bank of Canada data through Frankfurter starts in 2017, what should fill earlier dates: another source you approve, or the earliest available rate marked as approximate?
 8. **Benchmark data (blocks Phase 5b).** Accepted fallback (see decision 5) if `^SP500TR` is unavailable.
-9. **Charting library (blocks Phase 1b).** Approve the recommendation in § 1, or name another library.
+9. **Charting library: approved** (TradingView Lightweight Charts, decision 6).
 10. **Serving the frontend (confirm).** One process: FastAPI serves the built frontend on 127.0.0.1, with a single run command. The alternative is two processes with the Vite dev server, which doesn't meet "single command". Confirm the first.
 11. **Migration tool (confirm).** Add Alembic and Ruff as dependencies. Approve?
 12. **Tax (blocks Phase 5d).** Which jurisdiction's rules should the flags follow? I assume Canada (ACB, superficial losses, Norbert's gambit). The app only flags these for your review.
