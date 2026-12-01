@@ -10,10 +10,11 @@ dependencies = [
     "pydantic>=2.7",
     "sqlalchemy>=2.0",
     "apscheduler>=3.10,<4",
+    "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
 
 [build-system]
 requires = ["hatchling"]
@@ -26,3 +27,12 @@ packages = ["app"]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".venv", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B008"]  # FastAPI dependency defaults are intentional

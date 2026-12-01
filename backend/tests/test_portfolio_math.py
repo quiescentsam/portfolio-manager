@@ -33,7 +33,7 @@ def test_realized_pnl_can_be_a_loss():
 def test_max_drawdown_is_peak_to_trough_decline():
     dates = [date(2026, 1, d) for d in (1, 2, 3, 4)]
     totals = [100.0, 120.0, 90.0, 110.0]
-    m = compute_metrics(list(zip(dates, totals)), starting_cash=100.0)
+    m = compute_metrics(list(zip(dates, totals, strict=True)), starting_cash=100.0)
     assert m["max_drawdown_pct"] == pytest.approx(-25.0)  # 120 -> 90
 
 

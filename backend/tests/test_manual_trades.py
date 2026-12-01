@@ -55,14 +55,18 @@ def test_sell_more_than_held_is_rejected(session_factory):
         p = make_real(s)
         record_manual_trade(s, p.id, side="BUY", symbol="AAPL", quantity=5, price=10.0, fee=0.0, on=date(2026, 1, 2))
         with pytest.raises(ValueError, match="holds 5"):
-            record_manual_trade(s, p.id, side="SELL", symbol="AAPL", quantity=6, price=10.0, fee=0.0, on=date(2026, 1, 3))
+            record_manual_trade(
+                s, p.id, side="SELL", symbol="AAPL", quantity=6, price=10.0, fee=0.0, on=date(2026, 1, 3)
+            )
 
 
 def test_buy_beyond_cash_is_rejected(session_factory):
     with session_factory() as s:
         p = make_real(s, cash=500.0)
         with pytest.raises(ValueError, match="insufficient cash"):
-            record_manual_trade(s, p.id, side="BUY", symbol="AAPL", quantity=10, price=100.0, fee=0.0, on=date(2026, 1, 2))
+            record_manual_trade(
+                s, p.id, side="BUY", symbol="AAPL", quantity=10, price=100.0, fee=0.0, on=date(2026, 1, 2)
+            )
 
 
 def test_manual_trades_are_rejected_for_simulation_portfolios(session_factory):
@@ -71,7 +75,9 @@ def test_manual_trades_are_rejected_for_simulation_portfolios(session_factory):
         p.kind = "simulation"
         s.commit()
         with pytest.raises(ValueError, match="real portfolios"):
-            record_manual_trade(s, p.id, side="BUY", symbol="AAPL", quantity=1, price=10.0, fee=0.0, on=date(2026, 1, 2))
+            record_manual_trade(
+                s, p.id, side="BUY", symbol="AAPL", quantity=1, price=10.0, fee=0.0, on=date(2026, 1, 2)
+            )
 
 
 def test_scheduler_tick_ignores_real_portfolios(session_factory):
@@ -92,4 +98,6 @@ def test_non_stock_symbol_is_rejected(session_factory):
     with session_factory() as s:
         p = make_real(s)
         with pytest.raises(ValueError, match="stock ticker"):
-            record_manual_trade(s, p.id, side="BUY", symbol="btc-usd", quantity=1, price=10.0, fee=0.0, on=date(2026, 1, 2))
+            record_manual_trade(
+                s, p.id, side="BUY", symbol="btc-usd", quantity=1, price=10.0, fee=0.0, on=date(2026, 1, 2)
+            )

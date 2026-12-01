@@ -2,23 +2,26 @@ from __future__ import annotations
 
 import csv
 import io
-import os
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 
 from app.db import Base, make_engine, make_session_factory
 from app.decision_client import DecisionClient, build_decision_client
-from app.models import Decision, Holding, Portfolio, Snapshot, Trade, WatchlistItem
+from app.models import Decision, Portfolio, Snapshot, Trade, WatchlistItem
 from app.portfolio_math import benchmark_return, compute_metrics
 from app.prices import CsvPriceProvider, PriceProvider
+from app.security import LocalOnlyMiddleware, local_origins
+from app.settings import Settings
 from app.simulator import tick, tick_all
 from app.symbols import normalize_stock_symbol
 from app.trading import record_manual_trade
@@ -80,6 +83,8 @@ def create_app(
     price_provider: PriceProvider,
     scheduler_enabled: bool,
     scheduler_interval_seconds: int = 3600,
+    port: int = 8000,
+    frontend_dist: Path | None = None,
 ) -> FastAPI:
     engine = make_engine(database_url)
     Base.metadata.create_all(engine)
@@ -109,6 +114,12 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Added last so it runs first: foreign hosts and cross-site requests are refused before anything else.
+    app.add_middleware(LocalOnlyMiddleware, allowed_origins=local_origins(port))
+
+    @app.get("/health")
+    def health() -> dict:
+        return {"status": "ok"}
 
     def latest_snapshot(session, portfolio: Portfolio) -> Snapshot | None:
         return session.execute(
@@ -138,7 +149,9 @@ def create_app(
 
     def realized_by_symbol(session, portfolio_id: int) -> dict[str, float]:
         totals: dict[str, float] = {}
-        for t in session.execute(select(Trade).where(Trade.portfolio_id == portfolio_id, Trade.side == "SELL")).scalars():
+        for t in session.execute(
+            select(Trade).where(Trade.portfolio_id == portfolio_id, Trade.side == "SELL")
+        ).scalars():
             totals[t.symbol] = totals.get(t.symbol, 0.0) + t.realized_pnl
         return totals
 
@@ -196,9 +209,11 @@ def create_app(
                 }
             )
 
-            snapshots = s.execute(
-                select(Snapshot).where(Snapshot.portfolio_id == p.id).order_by(Snapshot.date, Snapshot.id)
-            ).scalars().all()
+            snapshots = (
+                s.execute(select(Snapshot).where(Snapshot.portfolio_id == p.id).order_by(Snapshot.date, Snapshot.id))
+                .scalars()
+                .all()
+            )
             series = [(n.date, n.total_value) for n in snapshots]
             metrics = compute_metrics(series, p.starting_cash)
             metrics["benchmark_return_pct"] = benchmark_return(
@@ -227,7 +242,12 @@ def create_app(
                     "allocation": allocation,
                     "metrics": metrics,
                     "decisions": [
-                        {"date": d.date.isoformat(), "symbol": d.symbol, "decision": d.decision, "reasoning": d.reasoning}
+                        {
+                            "date": d.date.isoformat(),
+                            "symbol": d.symbol,
+                            "decision": d.decision,
+                            "reasoning": d.reasoning,
+                        }
                         for d in s.execute(
                             select(Decision).where(Decision.portfolio_id == p.id).order_by(Decision.id)
                         ).scalars()
@@ -245,9 +265,7 @@ def create_app(
                             "source": t.source,
                             "reason": t.reason,
                         }
-                        for t in s.execute(
-                            select(Trade).where(Trade.portfolio_id == p.id).order_by(Trade.id)
-                        ).scalars()
+                        for t in s.execute(select(Trade).where(Trade.portfolio_id == p.id).order_by(Trade.id)).scalars()
                     ],
                     "snapshots": [
                         {
@@ -268,7 +286,7 @@ def create_app(
             try:
                 await tick(s, portfolio_id, decision_client, price_provider)
             except LookupError:
-                raise HTTPException(status_code=404, detail="Portfolio not found")
+                raise HTTPException(status_code=404, detail="Portfolio not found") from None
         return get_portfolio(portfolio_id)
 
     @app.post("/portfolios/{portfolio_id}/trades", status_code=201)
@@ -287,9 +305,9 @@ def create_app(
                     price_provider=price_provider,
                 )
             except LookupError:
-                raise HTTPException(status_code=404, detail="Portfolio not found")
+                raise HTTPException(status_code=404, detail="Portfolio not found") from None
             except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc))
+                raise HTTPException(status_code=422, detail=str(exc)) from None
             return {"id": t.id, "symbol": t.symbol, "side": t.side, "quantity": t.quantity, "price": t.price}
 
     @app.get("/portfolios/{portfolio_id}/export.csv")
@@ -300,9 +318,25 @@ def create_app(
             buf = io.StringIO()
             writer = csv.writer(buf)
             writer.writerow(["section", "date", "symbol", "side", "quantity", "price", "amount", "fee", "realized_pnl"])
-            for t in s.execute(select(Trade).where(Trade.portfolio_id == portfolio_id).order_by(Trade.date, Trade.id)).scalars():
-                writer.writerow(["trade", t.date.isoformat(), t.symbol, t.side, t.quantity, t.price, t.amount, t.fee, t.realized_pnl])
-            for n in s.execute(select(Snapshot).where(Snapshot.portfolio_id == portfolio_id).order_by(Snapshot.date)).scalars():
+            for t in s.execute(
+                select(Trade).where(Trade.portfolio_id == portfolio_id).order_by(Trade.date, Trade.id)
+            ).scalars():
+                writer.writerow(
+                    [
+                        "trade",
+                        t.date.isoformat(),
+                        t.symbol,
+                        t.side,
+                        t.quantity,
+                        t.price,
+                        t.amount,
+                        t.fee,
+                        t.realized_pnl,
+                    ]
+                )
+            for n in s.execute(
+                select(Snapshot).where(Snapshot.portfolio_id == portfolio_id).order_by(Snapshot.date)
+            ).scalars():
                 # For snapshot rows the total value is written in the amount column.
                 writer.writerow(["snapshot", n.date.isoformat(), "", "", "", "", n.total_value, "", ""])
         return Response(
@@ -329,7 +363,14 @@ def create_app(
         for sym in symbols:
             d = decisions.get(sym)
             if d is None:
-                rows.append({"symbol": sym, "decision": None, "reasoning": None, "error": "No decision returned for this symbol"})
+                rows.append(
+                    {
+                        "symbol": sym,
+                        "decision": None,
+                        "reasoning": None,
+                        "error": "No decision returned for this symbol",
+                    }
+                )
             else:
                 rows.append({"symbol": sym, "decision": d.decision.value, "reasoning": d.reasoning, "error": None})
         return rows
@@ -353,15 +394,24 @@ def create_app(
             s.delete(item)
             s.commit()
 
+    # Serve the built frontend from the same origin, if it has been built.
+    # Mounted last so API routes take precedence.
+    if frontend_dist is not None and (frontend_dist / "index.html").exists():
+        app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
+
     return app
 
 
 def create_default_app() -> FastAPI:
-    """Entry point for uvicorn: reads configuration from environment variables."""
+    """Entry point for uvicorn: configuration comes from environment variables (see .env.example)."""
+    settings = Settings.from_env()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
     return create_app(
-        database_url=os.environ.get("DATABASE_URL", "sqlite:///./data/portfolio.db"),
+        database_url=settings.database_url,
         decision_client=build_decision_client(),
-        price_provider=CsvPriceProvider(os.environ.get("PRICE_DATA_DIR", "./data/prices")),
-        scheduler_enabled=os.environ.get("SCHEDULER_ENABLED", "true").lower() == "true",
-        scheduler_interval_seconds=int(os.environ.get("SCHEDULER_INTERVAL_SECONDS", "3600")),
+        price_provider=CsvPriceProvider(settings.price_data_dir),
+        scheduler_enabled=settings.scheduler_enabled,
+        scheduler_interval_seconds=settings.scheduler_interval_seconds,
+        port=settings.port,
+        frontend_dist=settings.frontend_dist,
     )

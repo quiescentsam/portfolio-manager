@@ -27,7 +27,7 @@ def client():
         price_provider=prices,
         scheduler_enabled=False,
     )
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         yield c
 
 
@@ -106,7 +106,13 @@ def test_manual_trade_on_simulation_is_rejected(client):
 def test_detail_includes_metrics_block(client):
     pid = create_real(client).json()["id"]
     detail = client.get(f"/portfolios/{pid}").json()
-    assert set(detail["metrics"]) >= {"return_pct", "cagr_pct", "max_drawdown_pct", "volatility_pct", "benchmark_return_pct"}
+    assert set(detail["metrics"]) >= {
+        "return_pct",
+        "cagr_pct",
+        "max_drawdown_pct",
+        "volatility_pct",
+        "benchmark_return_pct",
+    }
 
 
 def test_stock_symbol_validation_on_create(client):

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.decision_client import DecisionClient
 from app.execution import Executor, SimulatedExecutor
-from app.models import Action, Decision, Holding, Portfolio, Snapshot, Trade
+from app.models import Decision, Holding, Portfolio, Snapshot, Trade
 from app.portfolio_math import realized_pnl_on_sell
 from app.prices import PriceProvider
 
@@ -94,9 +94,7 @@ async def tick(
             held.avg_cost = (held.quantity * held.avg_cost + fill.amount) / new_qty
             held.quantity = new_qty
         else:  # SELL closes the whole position
-            realized = realized_pnl_on_sell(
-                avg_cost=held.avg_cost, quantity=fill.quantity, price=fill.price, fee=0.0
-            )
+            realized = realized_pnl_on_sell(avg_cost=held.avg_cost, quantity=fill.quantity, price=fill.price, fee=0.0)
             p.cash += fill.amount
             p.holdings.remove(held)
             del holdings_by_symbol[d.symbol]

@@ -16,7 +16,7 @@ def client():
         price_provider=prices,
         scheduler_enabled=False,
     )
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         yield c
 
 
@@ -65,7 +65,11 @@ def test_manual_tick_then_detail_shows_holdings_decisions_trades_and_snapshots(c
     assert detail["current_date"] == "2026-01-02"
     assert detail["cash"] == 9000.0
     holding = detail["holdings"][0]
-    assert {k: holding[k] for k in ("symbol", "quantity", "avg_cost")} == {"symbol": "AAPL", "quantity": 20.0, "avg_cost": 50.0}
+    assert {k: holding[k] for k in ("symbol", "quantity", "avg_cost")} == {
+        "symbol": "AAPL",
+        "quantity": 20.0,
+        "avg_cost": 50.0,
+    }
     assert detail["decisions"][0]["decision"] == "BUY"
     assert detail["decisions"][0]["reasoning"] == "Momentum"
     assert detail["trades"][0]["side"] == "BUY"
