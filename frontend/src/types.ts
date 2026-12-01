@@ -19,6 +19,7 @@ export interface PortfolioSummary {
   id: number;
   name: string;
   kind: PortfolioKind;
+  demo?: boolean;
   strategy: string;
   trigger: Trigger;
   trigger_label: string;
