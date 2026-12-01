@@ -34,7 +34,7 @@ from app.migrate import migrate_database
 from app.models import Account, Decision, FxRate, Holding, LedgerTransaction, Portfolio, Snapshot, WatchlistItem
 from app.money import json_safe
 from app.portfolio_math import benchmark_return, compute_metrics
-from app.portfolio_view import holdings_and_cash, trades_for
+from app.portfolio_view import cash_by_currency, holdings_and_cash, trades_for
 from app.prices import CsvPriceProvider, PriceProvider
 from app.security import LocalOnlyMiddleware, local_origins
 from app.settings import Settings
@@ -670,6 +670,7 @@ def create_app(
                             "symbol": h.symbol,
                             "quantity": h.quantity,
                             "avg_cost": h.avg_cost,
+                            "cost_cad": h.cost_cad,
                             "price": values[h.symbol]["price"],
                             "value": values[h.symbol]["value"],
                             "unrealized_pnl": values[h.symbol]["unrealized_pnl"],
@@ -691,6 +692,7 @@ def create_app(
                         ).scalars()
                     ],
                     "trades": trades_for(s, p),
+                    "cash_by_currency": {k: v for k, v in cash_by_currency(s, p).items()},
                     "snapshots": [
                         {
                             "date": n.date.isoformat(),

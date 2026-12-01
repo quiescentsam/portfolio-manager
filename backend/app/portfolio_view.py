@@ -23,15 +23,30 @@ class HeldSymbol:
     symbol: str
     quantity: Decimal
     avg_cost: Decimal
+    cost_cad: Decimal | None = None  # cost basis in CAD, for real portfolios
 
 
 def derived_holdings(state: LedgerState) -> list[HeldSymbol]:
     """Holdings per symbol across accounts. Average cost is weighted by quantity."""
-    totals: dict[str, tuple[Decimal, Decimal]] = {}
+    totals: dict[str, tuple[Decimal, Decimal, Decimal]] = {}
     for (_acct, symbol), pos in state.holdings.items():
-        qty, cost = totals.get(symbol, (ZERO, ZERO))
-        totals[symbol] = (qty + pos.quantity, cost + pos.quantity * pos.avg_cost)
-    return [HeldSymbol(sym, qty, cost / qty) for sym, (qty, cost) in sorted(totals.items()) if qty > ZERO]
+        qty, cost, cost_cad = totals.get(symbol, (ZERO, ZERO, ZERO))
+        totals[symbol] = (qty + pos.quantity, cost + pos.quantity * pos.avg_cost, cost_cad + pos.cost_cad)
+    return [
+        HeldSymbol(sym, qty, cost / qty, cost_cad)
+        for sym, (qty, cost, cost_cad) in sorted(totals.items())
+        if qty > ZERO
+    ]
+
+
+def cash_by_currency(session: Session, p: Portfolio) -> dict[str, Decimal]:
+    if p.kind == "real":
+        state = derive(session, p.id)
+        out: dict[str, Decimal] = {}
+        for (_acct, ccy), amount in state.cash.items():
+            out[ccy] = out.get(ccy, ZERO) + amount
+        return out
+    return {"CAD": p.cash}
 
 
 def cash_cad(state: LedgerState) -> Decimal:
@@ -78,7 +93,11 @@ def trades_for(session: Session, p: Portfolio) -> list[dict]:
                 "price": r.price,
                 "amount": r.quantity * r.price,
                 "fee": r.fee,
+                "currency": r.currency,
                 "realized_pnl": state.tx_realized.get(r.id, ZERO),
+                "realized_cad": state.tx_realized_cad.get(r.id),
+                "price_effect_cad": state.tx_price_effect_cad.get(r.id),
+                "fx_effect_cad": state.tx_fx_effect_cad.get(r.id),
                 "source": "manual",
                 "reason": r.notes or "Recorded by you",
             }
