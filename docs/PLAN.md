@@ -359,6 +359,16 @@ Phases 3–5 contain most of the feature volume. Expect each sub-phase to take a
 ### Open
 None blocking Phase 1a.
 
+### Decided (Phase 1b direction)
+- **Multiple portfolios are the top-level unit.** Home shows a snapshot of all portfolios, with a combined total. Accounts sit inside a portfolio.
+- **Strategy = named settings per portfolio.** A strategy has a name, a description, a default position size, and a universe. Each portfolio uses one strategy. Simulation runs per portfolio with that portfolio's settings. Real portfolios keep the strategy label so they can be compared. The app does not generate signals from strategies.
+
+- **Each portfolio has a trigger.** A trigger decides when that portfolio's cycle runs (for simulations: a simulated step; for real portfolios: a review prompt, never an order). Launch types:
+  - Schedule: daily after market close; weekly or custom (cron-style).
+  - Event: price move beyond a set percentage in a day; signal or decision change.
+  - Webhook: an event with a description, sent by an external caller. The receiver listens only on 127.0.0.1, requires a token set in an environment variable, and rejects requests with a foreign Origin or Host. Nothing is exposed to the network. Only a local process, or you by forwarding a port yourself, can reach it.
+  - Event triggers that need price or signal data stay simulated until those providers are connected.
+
 ### Open questions carried forward
 7. **Pre-2017 FX (blocks Phase 2e for historical CAD/USD).** If Bank of Canada data through Frankfurter starts in 2017, what should fill earlier dates: another source you approve, or the earliest available rate marked as approximate?
 8. **Benchmark data (blocks Phase 5b).** Accepted fallback (see decision 5) if `^SP500TR` is unavailable.
