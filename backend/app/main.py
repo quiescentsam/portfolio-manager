@@ -18,8 +18,19 @@ from sqlalchemy import select
 
 from app.db import Base, make_engine, make_session_factory
 from app.decision_client import DecisionClient, build_decision_client
+from app.ledger import TYPES as LEDGER_TYPES
+from app.ledger import LedgerError
+from app.ledger_service import (
+    add_transaction,
+    audit_history,
+    default_account,
+    delete_transaction,
+    derive,
+    undo_last,
+    update_transaction,
+)
 from app.migrate import migrate_database
-from app.models import Decision, Holding, Portfolio, Snapshot, Trade, WatchlistItem
+from app.models import Account, Decision, Holding, LedgerTransaction, Portfolio, Snapshot, Trade, WatchlistItem
 from app.money import json_safe
 from app.portfolio_math import benchmark_return, compute_metrics
 from app.prices import CsvPriceProvider, PriceProvider
@@ -75,6 +86,62 @@ class PortfolioCreate(BaseModel):
         elif self.end_date is not None:
             raise ValueError("real portfolios do not have an end_date")
         return self
+
+
+class AccountCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    type: str = Field(default="non-registered", max_length=30)
+    institution: str | None = Field(default=None, max_length=120)
+    base_currency: Literal["CAD", "USD"] = "CAD"
+
+
+class TransactionCreate(BaseModel):
+    type: str
+    date: date
+    account_id: int
+    to_account_id: int | None = None
+    symbol: str | None = None
+    currency: Literal["CAD", "USD"] = "CAD"
+    quantity: Decimal | None = None
+    price: Decimal | None = None
+    fee: Decimal = Field(default=Decimal(0), ge=0)
+    amount: Decimal | None = None
+    amount2: Decimal | None = None
+    currency2: Literal["CAD", "USD"] | None = None
+    ratio: Decimal | None = None
+    notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("type")
+    @classmethod
+    def _known_type(cls, v: str) -> str:
+        if v not in LEDGER_TYPES:
+            raise ValueError(f"unknown transaction type {v!r}")
+        return v
+
+    @field_validator("symbol")
+    @classmethod
+    def _stock(cls, v: str | None) -> str | None:
+        return None if v is None else normalize_stock_symbol(v)
+
+
+class TransactionPatch(BaseModel):
+    to_account_id: int | None = None
+    symbol: str | None = None
+    currency: Literal["CAD", "USD"] | None = None
+    quantity: Decimal | None = None
+    price: Decimal | None = None
+    fee: Decimal | None = Field(default=None, ge=0)
+    amount: Decimal | None = None
+    amount2: Decimal | None = None
+    currency2: Literal["CAD", "USD"] | None = None
+    ratio: Decimal | None = None
+    notes: str | None = Field(default=None, max_length=500)
+    txn_date: date | None = Field(default=None, alias="date")
+
+    @field_validator("symbol")
+    @classmethod
+    def _stock(cls, v: str | None) -> str | None:
+        return None if v is None else normalize_stock_symbol(v)
 
 
 class CopyCreate(BaseModel):
@@ -273,6 +340,156 @@ def create_app(
                 else f"No price data for {sym}. Add data/prices/{sym}.csv, or connect a price provider (Phase 2e).",
             }
         )
+
+    def _account_out(a: Account) -> dict:
+        return {
+            "id": a.id,
+            "name": a.name,
+            "type": a.type,
+            "institution": a.institution,
+            "base_currency": a.base_currency,
+        }
+
+    def _tx_out(t: LedgerTransaction) -> dict:
+        return json_safe(
+            {
+                "id": t.id,
+                "type": t.type,
+                "date": t.date.isoformat(),
+                "account_id": t.account_id,
+                "to_account_id": t.to_account_id,
+                "symbol": t.symbol,
+                "currency": t.currency,
+                "quantity": t.quantity,
+                "price": t.price,
+                "fee": t.fee,
+                "amount": t.amount,
+                "amount2": t.amount2,
+                "currency2": t.currency2,
+                "ratio": t.ratio,
+                "notes": t.notes,
+                "revision": t.revision,
+            }
+        )
+
+    @app.get("/portfolios/{portfolio_id}/accounts")
+    def list_accounts(portfolio_id: int) -> list[dict]:
+        with session_factory() as s:
+            p = s.get(Portfolio, portfolio_id)
+            if p is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            default_account(s, p)
+            rows = s.execute(select(Account).where(Account.portfolio_id == portfolio_id).order_by(Account.id)).scalars()
+            return [_account_out(a) for a in rows]
+
+    @app.post("/portfolios/{portfolio_id}/accounts", status_code=201)
+    def create_account(portfolio_id: int, body: AccountCreate) -> dict:
+        with session_factory() as s:
+            p = s.get(Portfolio, portfolio_id)
+            if p is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            acct = Account(
+                portfolio_id=portfolio_id,
+                name=body.name,
+                type=body.type,
+                institution=body.institution,
+                base_currency=body.base_currency,
+            )
+            s.add(acct)
+            s.commit()
+            return _account_out(acct)
+
+    @app.get("/portfolios/{portfolio_id}/transactions")
+    def list_transactions(portfolio_id: int) -> list[dict]:
+        with session_factory() as s:
+            rows = s.execute(
+                select(LedgerTransaction)
+                .where(LedgerTransaction.portfolio_id == portfolio_id, LedgerTransaction.deleted.is_(False))
+                .order_by(LedgerTransaction.date, LedgerTransaction.seq, LedgerTransaction.id)
+            ).scalars()
+            return [_tx_out(t) for t in rows]
+
+    @app.post("/portfolios/{portfolio_id}/transactions", status_code=201)
+    def create_transaction(portfolio_id: int, body: TransactionCreate) -> dict:
+        data = body.model_dump()
+        with session_factory() as s:
+            if s.get(Portfolio, portfolio_id) is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            try:
+                row = add_transaction(s, portfolio_id, data)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
+            return _tx_out(row)
+
+    @app.patch("/transactions/{tx_id}")
+    def patch_transaction(tx_id: int, body: TransactionPatch) -> dict:
+        changes = body.model_dump(exclude_unset=True)
+        if "txn_date" in changes:
+            changes["date"] = changes.pop("txn_date")
+        with session_factory() as s:
+            try:
+                row = update_transaction(s, tx_id, changes)
+            except LookupError:
+                raise HTTPException(status_code=404, detail="Transaction not found") from None
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
+            return _tx_out(row)
+
+    @app.delete("/transactions/{tx_id}", status_code=204)
+    def remove_transaction(tx_id: int) -> None:
+        with session_factory() as s:
+            try:
+                delete_transaction(s, tx_id)
+            except LookupError:
+                raise HTTPException(status_code=404, detail="Transaction not found") from None
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    @app.post("/portfolios/{portfolio_id}/undo")
+    def undo(portfolio_id: int) -> dict:
+        with session_factory() as s:
+            try:
+                entry = undo_last(s, portfolio_id)
+            except LookupError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from None
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
+            return {"undone_entry": entry.id, "action": entry.action}
+
+    @app.get("/portfolios/{portfolio_id}/history")
+    def history(portfolio_id: int) -> list[dict]:
+        with session_factory() as s:
+            return [
+                {"id": a.id, "action": a.action, "entity_id": a.entity_id, "undone": a.undone, "at": a.at.isoformat()}
+                for a in audit_history(s, portfolio_id)
+            ]
+
+    @app.get("/portfolios/{portfolio_id}/ledger")
+    def ledger_summary(portfolio_id: int) -> dict:
+        """Holdings and cash derived from the ledger (the source of truth for real portfolios)."""
+        with session_factory() as s:
+            if s.get(Portfolio, portfolio_id) is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            try:
+                state = derive(s, portfolio_id)
+            except LedgerError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
+            cash: dict[str, Decimal] = {}
+            for (_acct, ccy), amount in state.cash.items():
+                cash[ccy] = cash.get(ccy, Decimal(0)) + amount
+            return json_safe(
+                {
+                    "cash": cash,
+                    "holdings": [
+                        {"account_id": acct, "symbol": sym, "quantity": pos.quantity, "avg_cost": pos.avg_cost}
+                        for (acct, sym), pos in sorted(state.holdings.items())
+                    ],
+                    "realized": [
+                        {"account_id": acct, "symbol": sym, "realized_pnl": amount}
+                        for (acct, sym), amount in sorted(state.realized.items())
+                    ],
+                }
+            )
 
     @app.get("/strategies")
     def strategies() -> list[dict]:
