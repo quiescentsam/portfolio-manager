@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api } from "./api";
 import { LineagePanel } from "./LineagePanel";
+import { groupHoldings, sortHoldings, type GroupBy, type SortKey } from "./logic";
 import { money, percent } from "./format";
 import type { PortfolioDetail as Detail } from "./types";
 
@@ -14,10 +15,34 @@ interface Props {
 
 const signClass = (n: number) => (n >= 0 ? "pos" : "neg");
 
+function sortLabel(active: boolean, dir: 1 | -1) {
+  return active ? (dir > 0 ? " ▲" : " ▼") : "";
+}
+
 export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecurity }: Props) {
   const [p, setP] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey>("value");
+  const [sortDir, setSortDir] = useState<1 | -1>(-1);
+  const [groupBy, setGroupBy] = useState<GroupBy>("none");
+  const sortTh = (key: SortKey, label: string, align = "") => (
+    <th className={align}>
+      <button
+        className="btn btn-ghost"
+        onClick={() => {
+          if (sortKey === key) setSortDir(sortDir === 1 ? -1 : 1);
+          else {
+            setSortKey(key);
+            setSortDir(key === "symbol" ? 1 : -1);
+          }
+        }}
+      >
+        {label}
+        {sortLabel(sortKey === key, sortDir)}
+      </button>
+    </th>
+  );
 
   useEffect(() => {
     let active = true;
@@ -111,25 +136,44 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
       </div>
 
       <div className="card section">
-        <h2>Holdings</h2>
+        <div className="page-head" style={{ marginBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>Holdings</h2>
+          <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            Group by
+            <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
+              <option value="none">None</option>
+              <option value="currency">Currency</option>
+              <option value="country">Country of listing</option>
+            </select>
+          </label>
+        </div>
         {p.holdings.length === 0 ? (
           <div className="empty">No open positions.</div>
         ) : (
           <table className="data">
             <thead>
               <tr>
-                <th>Symbol</th>
-                <th className="num">Quantity</th>
+                {sortTh("symbol", "Symbol")}
+                {sortTh("quantity", "Quantity", "num")}
                 <th className="num">Avg cost</th>
-                <th className="num">Price</th>
-                <th className="num">Value</th>
-                <th className="num">Unrealized P&amp;L</th>
-                <th className="num">Realized P&amp;L</th>
+                {sortTh("price", "Price", "num")}
+                {sortTh("value", "Value", "num")}
+                {sortTh("unrealized_pnl", "Unrealized P&amp;L", "num")}
+                {sortTh("realized_pnl", "Realized P&amp;L", "num")}
                 <th className="num">Trade</th>
               </tr>
             </thead>
             <tbody>
-              {p.holdings.map((h) => (
+              {groupHoldings(sortHoldings(p.holdings, sortKey, sortDir), groupBy).map((g) => (
+                <Fragment key={g.label}>
+                  {groupBy !== "none" && (
+                    <tr>
+                      <td colSpan={9} className="subtle" style={{ background: "var(--bg)" }}>
+                        <strong>{g.label}</strong>
+                      </td>
+                    </tr>
+                  )}
+                  {g.rows.map((h) => (
                 <tr key={h.symbol}>
                   <td>
                     <button className="btn btn-ghost" onClick={() => onSecurity(h.symbol)}>
@@ -151,6 +195,8 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
                     )}
                   </td>
                 </tr>
+                  ))}
+                </Fragment>
               ))}
             </tbody>
           </table>

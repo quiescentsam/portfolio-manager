@@ -316,3 +316,45 @@ describe("prototype features in the app", () => {
     expect(screen.getByRole("button", { name: /add trade/i })).toBeDisabled();
   });
 });
+
+describe("Home panels and holdings table", () => {
+  const holdings = [
+    { symbol: "AAPL", quantity: 120, avg_cost: 198, price: 285, value: 34200, unrealized_pnl: 10440, realized_pnl: 0 },
+    { symbol: "RY.TO", quantity: 280, avg_cost: 162, price: 187, value: 52360, unrealized_pnl: 6860, realized_pnl: 0 },
+  ];
+  const withHoldings: PortfolioDetail = { ...detail, holdings };
+
+  it("Home shows allocation by currency, recent activity and the signals state", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue({
+      ...withHoldings,
+      trades: [{ date: "2026-11-28", symbol: "AAPL", side: "BUY", quantity: 10, price: 281.9, amount: 2819, fee: 0, realized_pnl: 0, source: "manual", reason: "" }],
+    });
+    render(<App />);
+    expect(await screen.findByText("Allocation")).toBeInTheDocument();
+    expect(screen.getByText("Recent activity")).toBeInTheDocument();
+    expect(await screen.findByText("2026-11-28")).toBeInTheDocument();
+    expect(screen.getByText(/Decision service not configured/)).toBeInTheDocument();
+    expect(screen.getByText(/not added together until FX rates/)).toBeInTheDocument();
+  });
+
+  it("holdings can be grouped by currency and sorted by a column", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(withHoldings);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+
+    await userEvent.selectOptions(screen.getByLabelText(/group by/i), "currency");
+    expect(screen.getByText("CAD")).toBeInTheDocument();
+    expect(screen.getByText("USD")).toBeInTheDocument();
+
+    // Groups are ordered by currency, so check the sort without grouping.
+    await userEvent.selectOptions(screen.getByLabelText(/group by/i), "none");
+    // Numeric columns sort descending on the first click (largest first), ascending on the second.
+    await userEvent.click(screen.getByRole("button", { name: /^quantity/i }));
+    let rows = screen.getAllByRole("row").filter((r) => /AAPL|RY\.TO/.test(r.textContent ?? ""));
+    expect(rows[0]).toHaveTextContent("RY.TO");
+    await userEvent.click(screen.getByRole("button", { name: /^quantity/i }));
+    rows = screen.getAllByRole("row").filter((r) => /AAPL|RY\.TO/.test(r.textContent ?? ""));
+    expect(rows[0]).toHaveTextContent("AAPL");
+  });
+});

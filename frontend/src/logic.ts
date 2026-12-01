@@ -50,3 +50,82 @@ export function filterRange(points: Point[], range: Range, today: string): Point
   }
   return points.filter((p) => p.date >= cutoff && p.date <= today);
 }
+
+// ---------- Holdings table and Home panels ----------
+
+/** Currency from the listing suffix. Real security metadata (Phase 2d) will replace this. */
+export function currencyOf(symbol: string): "CAD" | "USD" {
+  return symbol.endsWith(".TO") ? "CAD" : "USD";
+}
+
+export function countryOf(symbol: string): "Canada" | "United States" {
+  return symbol.endsWith(".TO") ? "Canada" : "United States";
+}
+
+export interface HoldingRow {
+  symbol: string;
+  quantity: number;
+  avg_cost: number;
+  price: number;
+  value: number;
+  unrealized_pnl: number;
+  realized_pnl: number;
+}
+
+export type SortKey = "symbol" | "quantity" | "price" | "value" | "unrealized_pnl" | "realized_pnl";
+
+/** Returns a sorted copy. dir: 1 ascending, -1 descending. */
+export function sortHoldings<T extends HoldingRow>(rows: T[], key: SortKey, dir: 1 | -1): T[] {
+  return [...rows].sort((a, b) => {
+    const x = a[key];
+    const y = b[key];
+    const cmp = typeof x === "string" && typeof y === "string" ? x.localeCompare(y) : (x as number) - (y as number);
+    return cmp * dir;
+  });
+}
+
+export type GroupBy = "none" | "currency" | "country";
+
+export function groupHoldings<T extends HoldingRow>(rows: T[], by: GroupBy): { label: string; rows: T[] }[] {
+  if (by === "none") return [{ label: "All holdings", rows }];
+  const label = (r: T) => (by === "currency" ? currencyOf(r.symbol) : countryOf(r.symbol));
+  const groups = new Map<string, T[]>();
+  for (const r of rows) {
+    const k = label(r);
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => ({ label: k, rows: v }));
+}
+
+/** Holding values summed in native currency. CAD and USD are never added together. */
+export function allocationByCurrency(rows: HoldingRow[]): { label: string; value: number }[] {
+  const totals = new Map<string, number>();
+  for (const r of rows) totals.set(currencyOf(r.symbol), (totals.get(currencyOf(r.symbol)) ?? 0) + r.value);
+  return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, value]) => ({ label, value }));
+}
+
+export function allocationByCountry(rows: HoldingRow[]): { label: string; value: number }[] {
+  const totals = new Map<string, number>();
+  for (const r of rows) totals.set(countryOf(r.symbol), (totals.get(countryOf(r.symbol)) ?? 0) + r.value);
+  return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, value]) => ({ label, value }));
+}
+
+export interface TradeLike {
+  date: string;
+  side: "BUY" | "SELL";
+  symbol: string;
+  quantity: number;
+  price: number;
+}
+
+export interface ActivityItem extends TradeLike {
+  portfolio: string;
+}
+
+/** Newest trades across portfolios. */
+export function recentActivity(sources: { portfolio: string; trades: TradeLike[] }[], limit: number): ActivityItem[] {
+  return sources
+    .flatMap((s) => s.trades.map((t) => ({ ...t, portfolio: s.portfolio })))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    .slice(0, limit);
+}

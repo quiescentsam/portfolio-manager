@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { CreatePortfolioForm } from "./CreatePortfolioForm";
 import { money, percent, setHidden } from "./format";
-import { HomeChart } from "./HomeChart";
+import { HomeDashboard } from "./HomeDashboard";
 import { PortfolioDetail } from "./PortfolioDetail";
 import { PortfolioList } from "./PortfolioList";
 import { SearchModal } from "./SearchModal";
@@ -151,7 +151,7 @@ export function App() {
                 <div className="value">{portfolios.length}</div>
               </div>
             </div>
-            {portfolios.length > 0 && <HomeChart portfolios={portfolios} />}
+            {portfolios.length > 0 && <HomeDashboard portfolios={portfolios} />}
             <div className="card section">
               <PortfolioList portfolios={portfolios} onOpen={open} />
             </div>

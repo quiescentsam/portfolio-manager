@@ -253,3 +253,6 @@ body.focus .container { max-width: none; padding: 16px 24px; }
 .chart-empty { color: var(--muted); padding: 40px 0; text-align: center; }
 .range-buttons button { padding: 3px 8px; font-size: 12px; }
 .range-buttons button.on { background: var(--accent-soft); color: var(--accent); }
+
+.grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
