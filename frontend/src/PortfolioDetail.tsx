@@ -3,7 +3,7 @@ import { api } from "./api";
 import { LedgerPanel } from "./LedgerPanel";
 import { LineagePanel } from "./LineagePanel";
 import { currencyView, groupHoldings, kindTag, sortHoldings, type DisplayCurrency, type GroupBy, type SortKey } from "./logic";
-import { money, percent } from "./format";
+import { money, moneyCcy, percent } from "./format";
 import type { PortfolioDetail as Detail } from "./types";
 
 interface Props {
@@ -168,7 +168,12 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
       <div className="kpis">
         <Tile label="Total value" value={money(p.total_value)} />
         <Tile label="Return" value={percent(p.return_pct)} className={signClass(p.return_pct)} />
-        <Tile label="Cash" value={money(p.cash)} />
+        <Tile
+          label="Cash"
+          value={Object.entries(p.cash_by_currency ?? { CAD: p.cash })
+            .map(([ccy, amt]) => moneyCcy(amt, ccy))
+            .join(" · ")}
+        />
         <Tile label="Holdings" value={String(p.holdings.length)} />
       </div>
 
@@ -317,6 +322,9 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
                 <th className="num">Fee</th>
                 <th className="num">Amount</th>
                 <th className="num">Realized P&amp;L</th>
+                <th className="num">Gain (CAD)</th>
+                <th className="num">of which price</th>
+                <th className="num">of which currency</th>
               </tr>
             </thead>
             <tbody>
@@ -330,7 +338,10 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
                   <td className="num">{money(t.price)}</td>
                   <td className="num">{money(t.fee)}</td>
                   <td className="num">{money(t.amount)}</td>
-                  <td className={`num ${signClass(t.realized_pnl)}`}>{money(t.realized_pnl)}</td>
+                  <td className={`num ${signClass(t.realized_pnl)}`}>{moneyCcy(t.realized_pnl, t.currency ?? "CAD")}</td>
+                  <td className={`num ${signClass(t.realized_cad ?? 0)}`}>{t.realized_cad == null ? "—" : moneyCcy(t.realized_cad, "CAD")}</td>
+                  <td className="num">{t.price_effect_cad == null ? "—" : moneyCcy(t.price_effect_cad, "CAD")}</td>
+                  <td className="num">{t.fx_effect_cad == null ? "—" : moneyCcy(t.fx_effect_cad, "CAD")}</td>
                 </tr>
               ))}
             </tbody>

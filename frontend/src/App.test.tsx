@@ -467,3 +467,30 @@ describe("FX: rates on entries and on Home", () => {
     expect(add.mock.calls[0][0]).toMatchObject({ pair: "USDCAD", rate: 1.36, source: "manual" });
   });
 });
+
+describe("portfolio page: cash per currency and gain split", () => {
+  it("shows USD cash next to CAD and the price and currency effects of a sale", async () => {
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([{ ...summary, kind: "real" as const }]);
+    vi.spyOn(api, "getPortfolio").mockResolvedValue({
+      ...detail,
+      kind: "real",
+      end_date: null,
+      holdings: [],
+      cash_by_currency: { CAD: 0.01, USD: 1200 },
+      trades: [
+        {
+          date: "2026-02-01", symbol: "AAPL", side: "SELL", quantity: 10, price: 120, amount: 1200, fee: 0,
+          realized_pnl: 200, source: "manual", reason: "", currency: "USD", realized_cad: 380,
+          price_effect_cad: 280, fx_effect_cad: 100,
+        },
+      ],
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+    expect(screen.getByText(/1,200\.00 USD/)).toBeInTheDocument();
+    expect(screen.getByText("380.00 CAD")).toBeInTheDocument();
+    expect(screen.getByText("280.00 CAD")).toBeInTheDocument();
+    expect(screen.getByText("100.00 CAD")).toBeInTheDocument();
+  });
+});

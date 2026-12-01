@@ -40,6 +40,7 @@ export interface HoldingRow {
   symbol: string;
   quantity: number;
   avg_cost: number;
+  cost_cad?: number | null;
   price: number;
   value: number;
   unrealized_pnl: number;
@@ -57,6 +58,10 @@ export interface TradeRecord {
   date: string;
   symbol: string;
   side: "BUY" | "SELL";
+  currency?: "CAD" | "USD";
+  realized_cad?: number | null;
+  price_effect_cad?: number | null;
+  fx_effect_cad?: number | null;
   quantity: number;
   price: number;
   amount: number;
@@ -92,6 +97,7 @@ export interface PortfolioDetail extends PortfolioSummary {
   position_pct: number;
   universe: string[];
   holdings: HoldingRow[];
+  cash_by_currency?: Record<string, number>;
   allocation: AllocationRow[];
   metrics: Metrics;
   decisions: DecisionRecord[];
