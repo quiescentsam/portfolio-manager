@@ -518,24 +518,20 @@ describe("settings page", () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith({ benchmark: "^SP500TR", base_currency: "CAD" }));
   });
 
-  it("sample portfolio controls only appear in demo mode", async () => {
+  it("demo mode is a switch that starts off", async () => {
     vi.spyOn(api, "getSettings").mockResolvedValue(settings);
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
-    await screen.findByLabelText(/benchmark/i);
-    expect(screen.queryByRole("button", { name: /load sample portfolios/i })).toBeNull();
-    expect(screen.getByText(/demo mode is off/i)).toBeInTheDocument();
+    expect(await screen.findByRole("checkbox", { name: /demo mode/i })).not.toBeChecked();
   });
 
-  it("in demo mode, loading and removing samples call the demo endpoints", async () => {
-    vi.spyOn(api, "getSettings").mockResolvedValue({ ...settings, demo_mode: true });
-    const create = vi.spyOn(api, "createSamplePortfolios").mockResolvedValue([]);
-    const remove = vi.spyOn(api, "removeSamplePortfolios").mockResolvedValue(undefined);
+  it("turning demo mode on saves it and refreshes the portfolios", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(settings);
+    const save = vi.spyOn(api, "saveSettings").mockResolvedValue({ ...settings, demo_mode: true });
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
-    await userEvent.click(await screen.findByRole("button", { name: /load sample portfolios/i }));
-    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-    await userEvent.click(screen.getByRole("button", { name: /remove sample portfolios/i }));
-    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /demo mode/i }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ demo_mode: true }));
+    expect(await screen.findByText(/demo mode on/i)).toBeInTheDocument();
   });
 });

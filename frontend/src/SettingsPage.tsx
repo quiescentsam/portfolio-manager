@@ -46,25 +46,15 @@ export function SettingsPage({ onSamplesChanged }: Props) {
     }
   }
 
-  async function onLoadSamples() {
+  async function onToggleDemo(on: boolean) {
     setError(null);
     try {
-      await api.createSamplePortfolios();
-      setMessage("Sample portfolios loaded. They are marked as demo.");
+      const updated = await api.saveSettings({ demo_mode: on });
+      setSettings(updated);
+      setMessage(on ? "Demo mode on. Sample portfolios are loaded." : "Demo mode off. Sample portfolios are removed.");
       onSamplesChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load samples");
-    }
-  }
-
-  async function onRemoveSamples() {
-    setError(null);
-    try {
-      await api.removeSamplePortfolios();
-      setMessage("Sample portfolios removed. Real portfolios were not touched.");
-      onSamplesChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not remove samples");
+      setError(err instanceof Error ? err.message : "Could not change demo mode");
     }
   }
 
@@ -113,20 +103,19 @@ export function SettingsPage({ onSamplesChanged }: Props) {
       </div>
 
       <div className="card section" style={{ maxWidth: 640 }}>
-        <h2>Sample portfolios</h2>
-        {settings.demo_mode ? (
-          <>
-            <div className="subtle" style={{ marginBottom: 8 }}>
-              Demo mode is on. Samples are marked as demo and are the only portfolios this removes.
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button className="btn" onClick={onLoadSamples}>Load sample portfolios</button>
-              <button className="btn btn-secondary" onClick={onRemoveSamples}>Remove sample portfolios</button>
-            </div>
-          </>
-        ) : (
-          <div className="subtle">Demo mode is off. Sample portfolios are not available. Start the app with DEMO_MODE=true to use them.</div>
-        )}
+        <h2>Demo mode</h2>
+        <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <input
+            type="checkbox"
+            checked={settings.demo_mode}
+            onChange={(e) => onToggleDemo(e.target.checked)}
+          />
+          Demo mode
+        </label>
+        <div className="subtle" style={{ marginTop: 8 }}>
+          On: sample portfolios are loaded into the database and shown, marked as demo. Off: they are removed.
+          Real portfolios are never changed.
+        </div>
       </div>
     </div>
   );
