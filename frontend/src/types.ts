@@ -220,3 +220,12 @@ export interface FxRateRow {
   rate: number;
   source: "manual" | "csv";
 }
+
+export interface AppSettings {
+  benchmark: string;
+  base_currency: "CAD" | "USD";
+  editable: string[];
+  demo_mode: boolean;
+  scheduler_enabled: boolean;
+  scheduler_interval_seconds: number;
+}

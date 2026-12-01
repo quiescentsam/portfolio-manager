@@ -32,6 +32,7 @@ export function PortfolioList({ portfolios, onOpen }: Props) {
             <td>
               <strong>{p.name}</strong>
               <span className={kindTag(p.kind).className}>{kindTag(p.kind).text}</span>
+              {p.demo && <span className="tag tag-manual">Sample</span>}
               {p.parent_id !== null && <div className="subtle">Copy of an earlier portfolio</div>}
               {p.last_error && <div className="subtle" style={{ color: "#b42318" }}>Error: {p.last_error}</div>}
             </td>

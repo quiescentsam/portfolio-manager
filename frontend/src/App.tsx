@@ -7,6 +7,7 @@ import { HomeDashboard } from "./HomeDashboard";
 import { PortfolioDetail } from "./PortfolioDetail";
 import { PortfolioList } from "./PortfolioList";
 import { SearchModal } from "./SearchModal";
+import { SettingsPage } from "./SettingsPage";
 import { SecurityPage } from "./SecurityPage";
 import { StrategiesView } from "./StrategiesView";
 import { TradeDrawer, type TradeStart } from "./TradeDrawer";
@@ -21,7 +22,8 @@ type View =
   | { kind: "security"; symbol: string }
   | { kind: "strategies" }
   | { kind: "triggers" }
-  | { kind: "watchlist" };
+  | { kind: "watchlist" }
+  | { kind: "settings" };
 
 export function App() {
   const [view, setView] = useState<View>({ kind: "list" });
@@ -97,7 +99,6 @@ export function App() {
   ["Income", "Phase 5"],
   ["Reports", "Phase 5"],
   ["Alerts", "Phase 6"],
-  ["Settings", "Phases 2c–2d"],
 ];
 
 const open = (id: number) => setView({ kind: "detail", id });
@@ -117,6 +118,7 @@ const open = (id: number) => setView({ kind: "detail", id });
           <button className={`side-link ${view.kind === "strategies" ? "on" : ""}`} onClick={() => setView({ kind: "strategies" })}>Strategies</button>
           <button className={`side-link ${view.kind === "triggers" ? "on" : ""}`} onClick={() => setView({ kind: "triggers" })}>Triggers</button>
           <button className={`side-link ${view.kind === "watchlist" ? "on" : ""}`} onClick={() => setView({ kind: "watchlist" })}>Watchlist</button>
+          <button className={`side-link ${view.kind === "settings" ? "on" : ""}`} onClick={() => setView({ kind: "settings" })}>Settings</button>
           <div className="side-group">Planned</div>
           {PLANNED.map(([label, phase]) => (
             <button key={label} className="side-link" disabled title={`Planned: ${phase}`}>
@@ -227,6 +229,10 @@ const open = (id: number) => setView({ kind: "detail", id });
         {view.kind === "triggers" && <TriggersView portfolios={portfolios} onOpen={open} onChanged={refresh} />}
 
         {view.kind === "watchlist" && <Watchlist />}
+
+        {view.kind === "settings" && (
+          <SettingsPage onSamplesChanged={() => { refresh(); }} />
+        )}
       </main>
       </div>
 

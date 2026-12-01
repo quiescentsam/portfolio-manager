@@ -494,3 +494,48 @@ describe("portfolio page: cash per currency and gain split", () => {
     expect(screen.getByText("100.00 CAD")).toBeInTheDocument();
   });
 });
+
+describe("settings page", () => {
+  const settings = {
+    benchmark: "^GSPC",
+    base_currency: "CAD" as const,
+    editable: ["benchmark", "base_currency"],
+    demo_mode: false,
+    scheduler_enabled: true,
+    scheduler_interval_seconds: 3600,
+  };
+
+  it("shows the benchmark and saves a new one", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(settings);
+    const save = vi.spyOn(api, "saveSettings").mockResolvedValue({ ...settings, benchmark: "^SP500TR" });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    const input = await screen.findByLabelText(/benchmark/i);
+    expect(input).toHaveValue("^GSPC");
+    await userEvent.clear(input);
+    await userEvent.type(input, "^SP500TR");
+    await userEvent.click(screen.getByRole("button", { name: /save settings/i }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ benchmark: "^SP500TR", base_currency: "CAD" }));
+  });
+
+  it("sample portfolio controls only appear in demo mode", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue(settings);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    await screen.findByLabelText(/benchmark/i);
+    expect(screen.queryByRole("button", { name: /load sample portfolios/i })).toBeNull();
+    expect(screen.getByText(/demo mode is off/i)).toBeInTheDocument();
+  });
+
+  it("in demo mode, loading and removing samples call the demo endpoints", async () => {
+    vi.spyOn(api, "getSettings").mockResolvedValue({ ...settings, demo_mode: true });
+    const create = vi.spyOn(api, "createSamplePortfolios").mockResolvedValue([]);
+    const remove = vi.spyOn(api, "removeSamplePortfolios").mockResolvedValue(undefined);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    await userEvent.click(await screen.findByRole("button", { name: /load sample portfolios/i }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole("button", { name: /remove sample portfolios/i }));
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  });
+});
