@@ -124,15 +124,18 @@ describe("portfolio detail", () => {
   it("records a manual trade on a real portfolio", async () => {
     const real: PortfolioDetail = { ...detail, kind: "real", end_date: null, holdings: [], allocation: [], trades: [], decisions: [], snapshots: [] };
     vi.spyOn(api, "getPortfolio").mockResolvedValue(real);
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([{ ...summary, kind: "real" }]);
     const addTrade = vi.spyOn(api, "addTrade").mockResolvedValue({ id: 1, symbol: "MSFT", side: "BUY", quantity: 5, price: 100 });
     render(<App />);
     await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
     await screen.findByRole("heading", { name: "Momentum A" });
+    await userEvent.click(screen.getByRole("button", { name: /^buy$/i }));
 
-    await userEvent.selectOptions(screen.getByLabelText(/side/i), "BUY");
+    await userEvent.selectOptions(await screen.findByLabelText(/side/i), "BUY");
     await userEvent.type(screen.getByLabelText(/symbol/i), "msft");
     await userEvent.type(screen.getByLabelText(/quantity/i), "5");
     await userEvent.type(screen.getByLabelText(/^price/i), "100");
+    await userEvent.clear(screen.getByLabelText(/date/i));
     await userEvent.type(screen.getByLabelText(/date/i), "2026-01-02");
     await userEvent.click(screen.getByRole("button", { name: /add trade/i }));
 
@@ -249,3 +252,67 @@ describe("strategy and trigger changes create copies", () => {
   });
 });
 
+
+describe("prototype features in the app", () => {
+  const realSummary = { ...summary, kind: "real" as const };
+  const realDetail: PortfolioDetail = {
+    ...detail,
+    kind: "real",
+    end_date: null,
+    holdings: [{ symbol: "AAPL", quantity: 5, avg_cost: 50, price: 55, value: 275, unrealized_pnl: 25, realized_pnl: 0 }],
+  };
+
+  it("dark theme and hide amounts switch on and mask money", async () => {
+    render(<App />);
+    await screen.findByRole("row", { name: /Momentum A/ });
+    await userEvent.click(screen.getByRole("button", { name: "Dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+
+    await userEvent.click(screen.getByRole("button", { name: "Hide amounts" }));
+    expect(screen.getByText("Combined total").parentElement).toHaveTextContent("•••");
+    await userEvent.click(screen.getByRole("button", { name: "Show amounts" }));
+    expect(screen.getByText("Combined total").parentElement).toHaveTextContent("10,500.00");
+    await userEvent.click(screen.getByRole("button", { name: "Light" }));
+  });
+
+  it("Ctrl+K opens search and Enter opens the matching portfolio", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(detail);
+    render(<App />);
+    await screen.findByRole("row", { name: /Momentum A/ });
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("dialog", { name: /search/i });
+    await userEvent.type(within(search).getByRole("textbox"), "Momentum{Enter}");
+    expect(await screen.findByRole("heading", { name: "Momentum A" })).toBeInTheDocument();
+  });
+
+  it("a ticker opens the security page, which says plainly when there is no price data", async () => {
+    vi.spyOn(api, "getSecurityPrices").mockResolvedValue({
+      symbol: "RY.TO",
+      available: false,
+      points: [],
+      message: "No price data for RY.TO. Add data/prices/RY.TO.csv, or connect a price provider (Phase 2e).",
+    });
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(detail);
+    render(<App />);
+    await screen.findByRole("row", { name: /Momentum A/ });
+    await userEvent.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("dialog", { name: /search/i });
+    await userEvent.type(within(search).getByRole("textbox"), "RY.TO{Enter}");
+    expect(await screen.findByText(/No price data for RY.TO/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alert" })).toBeDisabled();
+  });
+
+  it("the Sell drawer refuses more than is held and keeps Add trade disabled", async () => {
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([realSummary]);
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(realDetail);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+    await userEvent.click(screen.getAllByRole("button", { name: /^sell$/i })[0]);
+    await userEvent.type(await screen.findByLabelText(/symbol/i), "AAPL");
+    await userEvent.type(screen.getByLabelText(/quantity/i), "10");
+    await userEvent.type(screen.getByLabelText(/^price/i), "60");
+    expect(await screen.findByText(/cannot sell 10/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /add trade/i })).toBeDisabled();
+  });
+});

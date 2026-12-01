@@ -1,16 +1,17 @@
+/* Tokens follow the approved prototype: light (Direction C) and dark (Direction B). */
 :root {
-  --bg: #f5f7fa;
+  --bg: #eef1f4;
   --surface: #ffffff;
-  --border: #e3e8ef;
-  --text: #1c2530;
-  --muted: #6b7785;
-  --accent: #1f5eff;
-  --accent-soft: #e8efff;
-  --pos: #137a3e;
-  --pos-soft: #e6f5ec;
-  --neg: #b42318;
-  --neg-soft: #fdecea;
-  --warn-soft: #fff4e0;
+  --border: #d5dbe3;
+  --text: #1b2430;
+  --muted: #556170;
+  --accent: #7c3aed;
+  --accent-soft: #efe8ff;
+  --pos: #0a6b3a;
+  --pos-soft: #e3f4ea;
+  --neg: #a3210f;
+  --neg-soft: #fde8e4;
+  --warn-soft: #fff4d6;
   --radius: 10px;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.04);
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -221,3 +222,34 @@ table.data tr.clickable:hover td { background: #f8fafc; }
 }
 
 .alert-info { background: var(--accent-soft, #eef2ff); color: var(--text, #101828); }
+
+
+/* Dark theme (Direction B tokens). Set on <html data-theme="dark">. */
+html[data-theme="dark"] {
+  --bg: #0b0f14;
+  --surface: #131a22;
+  --border: #222c38;
+  --text: #e6edf5;
+  --muted: #93a1b3;
+  --accent: #2dd4bf;
+  --accent-soft: #123c3a;
+  --pos: #34d399;
+  --pos-soft: #10291f;
+  --neg: #f87171;
+  --neg-soft: #3a1b1b;
+  --warn-soft: #3b2f00;
+}
+
+/* Focus view: no navigation, wider content. */
+body.focus .topbar nav { display: none; }
+body.focus .container { max-width: none; padding: 16px 24px; }
+
+.toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 20; }
+.modal { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); width: min(560px, 92vw); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; z-index: 30; padding: 12px; box-shadow: 0 12px 32px rgba(0,0,0,0.3); }
+.drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(420px, 100vw); background: var(--surface); border-left: 1px solid var(--border); z-index: 21; overflow: auto; padding: 18px; box-shadow: -8px 0 24px rgba(0,0,0,0.2); }
+.drawer .field { margin-top: 10px; }
+.chart-box { width: 100%; min-height: 260px; }
+.chart-empty { color: var(--muted); padding: 40px 0; text-align: center; }
+.range-buttons button { padding: 3px 8px; font-size: 12px; }
+.range-buttons button.on { background: var(--accent-soft); color: var(--accent); }

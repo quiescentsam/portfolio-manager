@@ -3,6 +3,7 @@ import type {
   CreatePortfolioInput,
   PortfolioDetail,
   PortfolioSummary,
+  SecurityPrices,
   StrategyInfo,
   TradeInput,
   WatchRow,
@@ -47,6 +48,8 @@ export const api = {
   createCopy: (id: number, input: CopyInput) =>
     request<PortfolioSummary>(`/portfolios/${id}/copies`, { method: "POST", body: JSON.stringify(input) }),
   getFamily: (id: number) => request<PortfolioSummary[]>(`/portfolios/${id}/family`),
+  getSecurityPrices: (symbol: string) =>
+    request<SecurityPrices>(`/securities/${encodeURIComponent(symbol)}/prices`),
   listWatchlist: (asOf?: string) =>
     request<WatchRow[]>(`/watchlist${asOf ? `?as_of=${asOf}` : ""}`),
   addWatch: (symbol: string) =>

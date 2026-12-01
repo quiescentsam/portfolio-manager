@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import { LineagePanel } from "./LineagePanel";
 import { money, percent } from "./format";
@@ -8,23 +8,16 @@ interface Props {
   portfolioId: number;
   onBack: () => void;
   onOpen: (id: number) => void;
+  onTrade: (side: "BUY" | "SELL", symbol: string) => void;
+  onSecurity: (symbol: string) => void;
 }
 
 const signClass = (n: number) => (n >= 0 ? "pos" : "neg");
 
-export function PortfolioDetail({ portfolioId, onBack, onOpen }: Props) {
+export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecurity }: Props) {
   const [p, setP] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  async function load() {
-    try {
-      setP(await api.getPortfolio(portfolioId));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load portfolio");
-    }
-  }
 
   useEffect(() => {
     let active = true;
@@ -83,6 +76,12 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen }: Props) {
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
+          {p.kind === "real" && (
+            <>
+              <button className="btn" onClick={() => onTrade("BUY", "")}>Buy</button>
+              <button className="btn btn-secondary" onClick={() => onTrade("SELL", "")}>Sell</button>
+            </>
+          )}
           <a className="btn btn-secondary" href={api.exportUrl(p.id)}>Export CSV</a>
           {p.kind === "simulation" && p.status === "active" && (
             <button className="btn" onClick={onTick} disabled={busy}>
@@ -126,18 +125,31 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen }: Props) {
                 <th className="num">Value</th>
                 <th className="num">Unrealized P&amp;L</th>
                 <th className="num">Realized P&amp;L</th>
+                <th className="num">Trade</th>
               </tr>
             </thead>
             <tbody>
               {p.holdings.map((h) => (
                 <tr key={h.symbol}>
-                  <td><strong>{h.symbol}</strong></td>
+                  <td>
+                    <button className="btn btn-ghost" onClick={() => onSecurity(h.symbol)}>
+                      <strong>{h.symbol}</strong>
+                    </button>
+                  </td>
                   <td className="num">{h.quantity.toFixed(4)}</td>
                   <td className="num">{money(h.avg_cost)}</td>
                   <td className="num">{money(h.price)}</td>
                   <td className="num">{money(h.value)}</td>
                   <td className={`num ${signClass(h.unrealized_pnl)}`}>{money(h.unrealized_pnl)}</td>
                   <td className={`num ${signClass(h.realized_pnl)}`}>{money(h.realized_pnl)}</td>
+                  <td className="num">
+                    {p.kind === "real" && (
+                      <>
+                        <button className="btn btn-secondary" onClick={() => onTrade("BUY", h.symbol)}>Buy</button>{" "}
+                        <button className="btn btn-secondary" onClick={() => onTrade("SELL", h.symbol)}>Sell</button>
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -167,7 +179,6 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen }: Props) {
         </table>
       </div>
 
-      {p.kind === "real" && <TradeForm portfolioId={p.id} onRecorded={load} />}
 
       <div className="card section">
         <h2>Decisions and reasoning</h2>
@@ -275,75 +286,6 @@ function Tile({ label, value, className = "" }: { label: string; value: string; 
     <div className="card kpi">
       <div className="label">{label}</div>
       <div className={`value ${className}`}>{value}</div>
-    </div>
-  );
-}
-
-function TradeForm({ portfolioId, onRecorded }: { portfolioId: number; onRecorded: () => void }) {
-  const [side, setSide] = useState<"BUY" | "SELL">("BUY");
-  const [symbol, setSymbol] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [price, setPrice] = useState("");
-  const [fee, setFee] = useState("0");
-  const [date, setDate] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    try {
-      await api.addTrade(portfolioId, {
-        side,
-        symbol: symbol.trim().toUpperCase(),
-        quantity: Number(quantity),
-        price: Number(price),
-        fee: Number(fee || 0),
-        date,
-      });
-      setSymbol("");
-      setQuantity("");
-      setPrice("");
-      setFee("0");
-      setError(null);
-      onRecorded();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not record trade");
-    }
-  }
-
-  return (
-    <div className="card section">
-      <h2>Record a trade</h2>
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-      <form onSubmit={onSubmit} style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr) auto", gap: 12, alignItems: "end" }}>
-        <label className="field">
-          Side
-          <select value={side} onChange={(e) => setSide(e.target.value as "BUY" | "SELL")}>
-            <option value="BUY">BUY</option>
-            <option value="SELL">SELL</option>
-          </select>
-        </label>
-        <label className="field">
-          Symbol
-          <input value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder="AAPL" required />
-        </label>
-        <label className="field">
-          Quantity
-          <input type="number" min="0" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
-        </label>
-        <label className="field">
-          Price
-          <input type="number" min="0" step="any" value={price} onChange={(e) => setPrice(e.target.value)} required />
-        </label>
-        <label className="field">
-          Fee
-          <input type="number" min="0" step="any" value={fee} onChange={(e) => setFee(e.target.value)} />
-        </label>
-        <label className="field">
-          Date
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        </label>
-        <button type="submit" className="btn">Add trade</button>
-      </form>
     </div>
   );
 }

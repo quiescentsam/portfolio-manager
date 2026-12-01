@@ -131,3 +131,10 @@ export interface CopyInput {
   strategy?: string;
   trigger?: Trigger;
 }
+
+export interface SecurityPrices {
+  symbol: string;
+  available: boolean;
+  points: { date: string; close: number }[];
+  message: string | null;
+}
