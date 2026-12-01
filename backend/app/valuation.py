@@ -2,18 +2,36 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import LedgerTransaction, Trade
+from app.models import LedgerTransaction, SymbolQuote, Trade
 from app.money import to_decimal
 
 
+def stored_quote_on(session: Session, symbol: str, on: date) -> Decimal | None:
+    """The refreshed price stored for this symbol on this day, shared by every portfolio."""
+    row = session.execute(
+        select(SymbolQuote)
+        .where(
+            SymbolQuote.symbol == symbol,
+            SymbolQuote.as_of >= datetime.combine(on, time.min),
+            SymbolQuote.as_of < datetime.combine(on + timedelta(days=1), time.min),
+        )
+        .order_by(SymbolQuote.as_of.desc(), SymbolQuote.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    return row.close if row else None
+
+
 def latest_price(session: Session, portfolio_id: int, symbol: str, on: date, provider) -> Decimal | None:
-    """Price file for the date if present, else the last trade price for this portfolio and symbol."""
+    """Stored refresh for the day if there is one, else the price file, else the last trade price."""
+    stored = stored_quote_on(session, symbol, on)
+    if stored is not None:
+        return stored
     if provider is not None:
         price = provider.get_close(symbol, on)
         if price is not None:

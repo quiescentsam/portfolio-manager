@@ -336,8 +336,8 @@ describe("Home panels and holdings table", () => {
     expect(await screen.findByText("Allocation")).toBeInTheDocument();
     expect(screen.getByText("Recent activity")).toBeInTheDocument();
     expect(await screen.findByText("2026-11-28")).toBeInTheDocument();
-    expect(screen.getByText(/Decision service not configured/)).toBeInTheDocument();
-    expect(screen.getByText(/not added together until FX rates/)).toBeInTheDocument();
+    expect(screen.getByText("No signals yet.")).toBeInTheDocument();
+    expect(screen.getByText(/shown separately until FX rates/)).toBeInTheDocument();
   });
 
   it("holdings can be grouped by currency and sorted by a column", async () => {

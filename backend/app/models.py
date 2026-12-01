@@ -47,6 +47,7 @@ class Portfolio(Base):
     forked_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     changed: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    price_refresh: Mapped[str] = mapped_column(String(20), default="daily")  # manual | every_15_min | hourly | daily
 
     holdings: Mapped[list[Holding]] = relationship(cascade="all, delete-orphan")
 
@@ -104,11 +105,23 @@ class Snapshot(Base):
     total_value: Mapped[Decimal] = mapped_column(DecimalText)
 
 
+class SymbolQuote(Base):
+    """One stored price per symbol per refresh, shared by every portfolio that holds the symbol."""
+
+    __tablename__ = "symbol_quotes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(12), index=True)
+    as_of: Mapped[datetime] = mapped_column(DateTime, index=True)  # local time of the refresh
+    close: Mapped[Decimal] = mapped_column(DecimalText)
+
+
 class WatchlistItem(Base):
     __tablename__ = "watchlist"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     symbol: Mapped[str] = mapped_column(String(12), unique=True)
+    added_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class Account(Base):

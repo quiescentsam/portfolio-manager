@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useState } from "react";
 import { api } from "./api";
+import { HomeChart } from "./HomeChart";
 import { LedgerPanel } from "./LedgerPanel";
 import { LineagePanel } from "./LineagePanel";
+import { PriceRefresh } from "./PriceRefresh";
 import { currencyView, groupHoldings, kindTag, sortHoldings, type DisplayCurrency, type GroupBy, type SortKey } from "./logic";
 import { money, moneyCcy, percent } from "./format";
 import type { PortfolioDetail as Detail } from "./types";
@@ -138,6 +140,19 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
 
       {p.last_error && <div className="alert alert-warn" role="alert">Last error: {p.last_error}</div>}
       {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+      <HomeChart
+        title="Value over time"
+        label={`Total value of ${p.name} over time`}
+        points={p.snapshots.map((s) => ({ date: s.date, total: s.total_value }))}
+      />
+
+      <PriceRefresh
+        portfolioId={p.id}
+        schedule={p.price_refresh ?? "daily"}
+        quotes={p.quotes ?? []}
+        onChanged={() => setVersion((v) => v + 1)}
+      />
 
       <LineagePanel p={p} onOpen={onOpen} />
 

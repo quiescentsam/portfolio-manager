@@ -38,3 +38,6 @@ docs/superpowers/
 # Planning documents (local only)
 docs/PLAN.md
 docs/AUDIT.md
+
+# Sample Data
+sample-data/*

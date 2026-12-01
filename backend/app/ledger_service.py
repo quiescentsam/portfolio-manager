@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.ledger import LedgerError, LedgerState, Tx, replay
 from app.models import Account, AuditLog, LedgerTransaction, Portfolio
+from app.watchlist import watch_symbol
 
 EDITABLE = (
     "type",
@@ -132,6 +133,8 @@ def add_transaction(session: Session, portfolio_id: int, data: dict) -> LedgerTr
     session.flush()
     _check(session, portfolio_id, rows + [row])
     _audit(session, portfolio_id, row.id, "add", None, _snapshot(row))
+    if row.type == "buy" and row.symbol:
+        watch_symbol(session, row.symbol, row.date)
     portfolio = session.get(Portfolio, portfolio_id)
     if portfolio is not None and row.date > portfolio.current_date:
         portfolio.current_date = row.date  # the portfolio's latest recorded day
@@ -151,6 +154,8 @@ def update_transaction(session: Session, tx_id: int, changes: dict) -> LedgerTra
     session.flush()
     _check(session, row.portfolio_id, _rows(session, row.portfolio_id))
     _audit(session, row.portfolio_id, row.id, "update", before, _snapshot(row))
+    if row.type == "buy" and row.symbol:
+        watch_symbol(session, row.symbol, row.date)
     session.commit()
     return row
 

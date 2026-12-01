@@ -173,11 +173,11 @@ const open = (id: number) => setView({ kind: "detail", id });
                 <div className="value">{portfolios.length}</div>
               </div>
             </div>
-            {portfolios.length > 0 && <HomeDashboard portfolios={portfolios} />}
-            <FxRates />
             <div className="card section">
               <PortfolioList portfolios={portfolios} onOpen={open} />
             </div>
+            {portfolios.length > 0 && <HomeDashboard portfolios={portfolios} />}
+            <FxRates />
           </>
         )}
 

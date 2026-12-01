@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -49,6 +50,7 @@ from app.money import json_safe
 from app.portfolio_math import benchmark_return, compute_metrics
 from app.portfolio_view import cash_by_currency, holdings_and_cash, trades_for
 from app.prices import CsvPriceProvider, PriceProvider
+from app.quotes import SCHEDULES, quote_rows, refresh_now, refresh_scheduled
 from app.security import LocalOnlyMiddleware, local_origins
 from app.settings import Settings
 from app.simulator import tick, tick_all
@@ -58,6 +60,11 @@ from app.totals import totals
 from app.trading import record_manual_trade
 from app.triggers import DEFAULT_TRIGGER, Trigger, dump_trigger, parse_trigger, trigger_json, trigger_label
 from app.valuation import value_holdings
+from app.watchlist import performance, price_series, watch_symbol
+from app.wealthsimple import WealthsimpleError, import_holdings
+from app.wealthsimple import preview as preview_holdings
+
+log = logging.getLogger(__name__)
 
 BENCHMARK = "^GSPC"  # default benchmark (S&P 500 price index); changed in Settings
 BENCHMARK_PATTERN = r"^\^?[A-Z0-9.\-]{1,20}$"
@@ -118,6 +125,19 @@ class PortfolioCreate(BaseModel):
         elif self.end_date is not None:
             raise ValueError("real portfolios do not have an end_date")
         return self
+
+
+class WealthsimpleCsv(BaseModel):
+    csv: str = Field(min_length=10, max_length=2_000_000)
+
+
+class WealthsimpleImport(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    csv: str = Field(min_length=10, max_length=2_000_000)
+
+
+class PriceRefreshUpdate(BaseModel):
+    schedule: Literal["manual", "every_15_min", "hourly", "daily"]
 
 
 class SettingsUpdate(BaseModel):
@@ -250,6 +270,14 @@ def create_app(
     session_factory = make_session_factory(engine)
     scheduler = AsyncIOScheduler()
 
+    def refresh_job() -> None:
+        # Checks every symbol against its most frequent holder's schedule; fetches only the ones that are due.
+        with session_factory() as s:
+            try:
+                refresh_scheduled(s, price_provider, datetime.now())
+            except Exception:
+                log.exception("scheduled price refresh failed")
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if scheduler_enabled:
@@ -261,6 +289,7 @@ def create_app(
                 id="tick_all",
                 replace_existing=True,
             )
+            scheduler.add_job(refresh_job, "interval", minutes=5, id="refresh_prices", replace_existing=True)
             scheduler.start()
         yield
         if scheduler.running:
@@ -738,6 +767,22 @@ def create_app(
             s.commit()
             return json_safe(summary(s, copy))
 
+    @app.post("/portfolios/import/wealthsimple/preview")
+    def preview_wealthsimple(body: WealthsimpleCsv) -> dict:
+        try:
+            return preview_holdings(body.csv)
+        except WealthsimpleError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    @app.post("/portfolios/import/wealthsimple", status_code=201)
+    def create_from_wealthsimple(body: WealthsimpleImport) -> dict:
+        with session_factory() as s:
+            try:
+                p = import_holdings(s, body.name.strip(), body.csv)
+            except WealthsimpleError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
+            return json_safe(summary(s, p))
+
     @app.get("/portfolios")
     def list_portfolios() -> list[dict]:
         with session_factory() as s:
@@ -752,7 +797,9 @@ def create_app(
                 raise HTTPException(status_code=404, detail="Portfolio not found")
 
             holdings, cash, realized = holdings_and_cash(s, p)
-            values = value_holdings(s, holdings, p.id, p.current_date, price_provider)
+            # Real portfolios are valued today, using the latest stored prices. current_date is the last ledger day.
+            value_date = date.today() if p.kind == "real" else p.current_date
+            values = value_holdings(s, holdings, p.id, value_date, price_provider)
             holdings_value = sum(v["value"] for v in values.values())
             total_value = cash + holdings_value
 
@@ -827,9 +874,29 @@ def create_app(
                         }
                         for n in snapshots
                     ],
+                    "price_refresh": p.price_refresh,
+                    "quotes": quote_rows(s, p),
                 }
             )
             return json_safe(detail)
+
+    @app.patch("/portfolios/{portfolio_id}/price-refresh")
+    def set_price_refresh(portfolio_id: int, body: PriceRefreshUpdate) -> dict:
+        with session_factory() as s:
+            p = s.get(Portfolio, portfolio_id)
+            if p is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            p.price_refresh = body.schedule
+            s.commit()
+            return {"price_refresh": body.schedule, "minutes": SCHEDULES[body.schedule]}
+
+    @app.post("/portfolios/{portfolio_id}/refresh-prices")
+    def refresh_portfolio_prices(portfolio_id: int) -> dict:
+        with session_factory() as s:
+            p = s.get(Portfolio, portfolio_id)
+            if p is None:
+                raise HTTPException(status_code=404, detail="Portfolio not found")
+            return json_safe(refresh_now(s, price_provider, datetime.now(), p))
 
     @app.post("/portfolios/{portfolio_id}/tick")
     async def manual_tick(portfolio_id: int) -> dict:
@@ -901,39 +968,41 @@ def create_app(
     async def get_watchlist(as_of: date | None = Query(default=None)) -> list[dict]:
         as_of = as_of or date.today()
         with session_factory() as s:
-            symbols = [w.symbol for w in s.execute(select(WatchlistItem).order_by(WatchlistItem.symbol)).scalars()]
-        if not symbols:
+            items = s.execute(select(WatchlistItem).order_by(WatchlistItem.symbol)).scalars().all()
+            rows = [
+                {
+                    "symbol": it.symbol,
+                    "added_on": it.added_on.isoformat() if it.added_on else None,
+                    **performance(price_series(s, it.symbol, price_provider), it.added_on),
+                }
+                for it in items
+            ]
+        if not rows:
             return []
+        symbols = [r["symbol"] for r in rows]
         try:
             decisions = {d.symbol: d for d in await decision_client.get_decisions(as_of, symbols)}
+            decision_error = None
         except Exception as exc:
-            return [
-                {"symbol": sym, "decision": None, "reasoning": None, "error": f"Decision service unavailable: {exc}"}
-                for sym in symbols
-            ]
-        rows = []
-        for sym in symbols:
-            d = decisions.get(sym)
-            if d is None:
-                rows.append(
-                    {
-                        "symbol": sym,
-                        "decision": None,
-                        "reasoning": None,
-                        "error": "No decision returned for this symbol",
-                    }
-                )
+            decisions = {}
+            decision_error = f"Decision service unavailable: {exc}"
+        for r in rows:
+            d = decisions.get(r["symbol"])
+            r["decision"] = d.decision.value if d else None
+            r["reasoning"] = d.reasoning if d else None
+            if decision_error:
+                r["error"] = decision_error
+            elif d is None:
+                r["error"] = "No decision returned for this symbol"
             else:
-                rows.append({"symbol": sym, "decision": d.decision.value, "reasoning": d.reasoning, "error": None})
-        return rows
+                r["error"] = None
+        return json_safe(rows)
 
     @app.post("/watchlist", status_code=201)
     def add_watch(body: WatchlistAdd) -> dict:
         with session_factory() as s:
-            exists = s.execute(select(WatchlistItem).where(WatchlistItem.symbol == body.symbol)).scalar_one_or_none()
-            if exists is None:
-                s.add(WatchlistItem(symbol=body.symbol))
-                s.commit()
+            watch_symbol(s, body.symbol, date.today())
+            s.commit()
         return {"symbol": body.symbol}
 
     @app.delete("/watchlist/{symbol}", status_code=204)

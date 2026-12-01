@@ -9,7 +9,9 @@ import type {
   HistoryRow,
   LedgerTx,
   NewLedgerTx,
+  PriceSchedule,
   SecurityPrices,
+  WealthsimplePreview,
   StrategyInfo,
   TradeInput,
   WatchRow,
@@ -49,6 +51,26 @@ export const api = {
       `/portfolios/${id}/trades`,
       { method: "POST", body: JSON.stringify(input) },
     ),
+  setPriceRefresh: (id: number, schedule: PriceSchedule) =>
+    request<{ price_refresh: PriceSchedule; minutes: number | null }>(`/portfolios/${id}/price-refresh`, {
+      method: "PATCH",
+      body: JSON.stringify({ schedule }),
+    }),
+  refreshPrices: (id: number) =>
+    request<{ fetched: string[]; not_due: string[]; no_price: string[]; snapshots: number[] }>(
+      `/portfolios/${id}/refresh-prices`,
+      { method: "POST" },
+    ),
+  previewWealthsimple: (csv: string) =>
+    request<WealthsimplePreview>("/portfolios/import/wealthsimple/preview", {
+      method: "POST",
+      body: JSON.stringify({ csv }),
+    }),
+  importWealthsimple: (name: string, csv: string) =>
+    request<PortfolioSummary>("/portfolios/import/wealthsimple", {
+      method: "POST",
+      body: JSON.stringify({ name, csv }),
+    }),
   exportUrl: (id: number) => `${BASE_URL}/portfolios/${id}/export.csv`,
   listStrategies: () => request<StrategyInfo[]>("/strategies"),
   createCopy: (id: number, input: CopyInput) =>

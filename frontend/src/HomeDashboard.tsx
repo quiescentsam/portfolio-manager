@@ -44,8 +44,8 @@ export function HomeDashboard({ portfolios }: { portfolios: PortfolioSummary[] }
       <div className="grid section">
         <section className="card">
           <h2>Allocation</h2>
-          <div className="subtle" style={{ marginBottom: 8 }}>
-            Values stay in their own currency. CAD and USD are not added together until FX rates are available (Phase 3).
+          <div className="subtle note">
+            Values stay in their own currency. CAD and USD are shown separately until FX rates are available.
           </div>
           <table className="data">
             <thead>
@@ -67,7 +67,7 @@ export function HomeDashboard({ portfolios }: { portfolios: PortfolioSummary[] }
               </tr>
             </tbody>
           </table>
-          <table className="data" style={{ marginTop: 12 }}>
+          <table className="data gap-top">
             <thead>
               <tr>
                 <th>Country of listing</th>
@@ -109,7 +109,7 @@ export function HomeDashboard({ portfolios }: { portfolios: PortfolioSummary[] }
           </section>
           <section className="card section">
             <h2>Signals</h2>
-            <div className="alert alert-info">Decision service not configured. No signals are shown.</div>
+            <div className="alert alert-info">No signals yet.</div>
           </section>
         </aside>
       </div>

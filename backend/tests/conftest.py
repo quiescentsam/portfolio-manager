@@ -46,7 +46,13 @@ class FakePriceProvider:
         self.prices = prices or {}
 
     def get_close(self, symbol, on):
-        return self.prices.get((symbol, on.isoformat()))
+        # Latest close on or before the day, like CsvPriceProvider.
+        known = sorted(
+            (date.fromisoformat(d), c)
+            for (s, d), c in self.prices.items()
+            if s == symbol and date.fromisoformat(d) <= on
+        )
+        return known[-1][1] if known else None
 
     def bars(self, symbol):
         return []

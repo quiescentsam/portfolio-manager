@@ -19,6 +19,7 @@ from app.models import Decision, Holding, Portfolio, Snapshot, Trade
 from app.money import to_decimal
 from app.portfolio_math import realized_pnl_on_sell
 from app.prices import PriceProvider
+from app.watchlist import watch_symbol
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ async def tick(
             new_qty = held.quantity + fill.quantity
             held.avg_cost = (held.quantity * held.avg_cost + fill.amount) / new_qty
             held.quantity = new_qty
+            watch_symbol(session, d.symbol, as_of)
         else:  # SELL closes the whole position
             realized = realized_pnl_on_sell(
                 avg_cost=held.avg_cost, quantity=fill.quantity, price=fill.price, fee=Decimal(0)

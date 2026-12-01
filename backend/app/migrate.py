@@ -12,8 +12,7 @@ from alembic import command
 from app.backups import backup_database
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-HEAD = "0006"
-BASELINE = "0001"
+HEAD = "0001"
 
 
 def _config(url: str) -> Config:
@@ -58,15 +57,18 @@ def downgrade_database(url: str, revision: str) -> None:
 def migrate_database(url: str, backup_dir: Path) -> None:
     """Bring the database to HEAD. Backs up an existing database before changing it.
 
-    A database made before Alembic existed has app tables but no version record. It is
-    treated as the baseline, backed up, stamped, and then upgraded.
+    A database with app tables but no version record came from an earlier build, before the
+    migrations were merged. It cannot be upgraded in place, so it is refused with a clear message.
     """
     path = _sqlite_file(url)
     existing = path is not None and path.exists() and _has_app_tables(url)
     revision = current_revision(url) if existing else None
 
-    if existing and revision != HEAD:
-        backup_database(path, backup_dir, label=f"pre-migration-{revision or BASELINE}")
     if existing and revision is None:
-        command.stamp(_config(url), BASELINE)
+        raise RuntimeError(
+            "This database was made by an earlier build of the app and cannot be upgraded. "
+            f"Move or delete {path} and start the app again to create a new one."
+        )
+    if existing and revision != HEAD:
+        backup_database(path, backup_dir, label=f"pre-migration-{revision}")
     upgrade_database(url, "head")

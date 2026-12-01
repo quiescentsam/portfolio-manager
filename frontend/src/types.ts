@@ -104,6 +104,20 @@ export interface PortfolioDetail extends PortfolioSummary {
   decisions: DecisionRecord[];
   trades: TradeRecord[];
   snapshots: Snapshot[];
+  price_refresh?: PriceSchedule;
+  quotes?: QuoteRow[];
+}
+
+export type PriceSchedule = "manual" | "every_15_min" | "hourly" | "daily";
+
+/** Latest stored price for a held symbol. Shared by every portfolio that holds it. */
+export interface QuoteRow {
+  symbol: string;
+  close: number | null;
+  as_of: string | null;
+  next_update: string | null;
+  interval_minutes: number | null;
+  shared_with: number;
 }
 
 export interface CreatePortfolioInput {
@@ -132,6 +146,11 @@ export interface WatchRow {
   decision: Decision | null;
   reasoning: string | null;
   error: string | null;
+  added_on?: string | null;
+  price?: number | null;
+  price_date?: string | null;
+  day_change_pct?: number | null;
+  since_added_pct?: number | null;
 }
 
 export interface CopyInput {
@@ -229,4 +248,23 @@ export interface AppSettings {
   demo_mode: boolean;
   scheduler_enabled: boolean;
   scheduler_interval_seconds: number;
+}
+
+/** What a holdings report would import, shown before the user creates the portfolio. No account number. */
+export interface WealthsimplePreview {
+  report_at: string;
+  accounts: {
+    name: string;
+    type: string;
+    cash: number;
+    positions: {
+      symbol: string;
+      name: string;
+      quantity: number;
+      book_cost: number;
+      market_price: number;
+      market_value: number;
+    }[];
+  }[];
+  skipped: { line: number; symbol: string; reason: string }[];
 }

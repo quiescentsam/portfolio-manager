@@ -1,6 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { money, percent } from "./format";
 import type { WatchRow } from "./types";
+
+const signClass = (n: number) => (n >= 0 ? "pos" : "neg");
+
+function Change({ value }: { value: number | null | undefined }) {
+  if (value == null) return <span className="subtle">—</span>;
+  return <span className={signClass(value)}>{percent(value)}</span>;
+}
 
 export function Watchlist() {
   const [rows, setRows] = useState<WatchRow[]>([]);
@@ -66,7 +74,7 @@ export function Watchlist() {
       <div className="page-head">
         <div>
           <h1>Watchlist</h1>
-          <div className="subtle">Stocks you don't hold, with the latest decision and reasoning</div>
+          <div className="subtle">Stocks added when a portfolio buys them, or added here. Performance is measured since the day each was added.</div>
         </div>
       </div>
 
@@ -92,6 +100,9 @@ export function Watchlist() {
             <thead>
               <tr>
                 <th>Symbol</th>
+                <th className="num">Price</th>
+                <th className="num">Last day</th>
+                <th className="num">Since added</th>
                 <th>Decision</th>
                 <th>Reasoning</th>
                 <th />
@@ -100,7 +111,13 @@ export function Watchlist() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.symbol}>
-                  <td><strong>{r.symbol}</strong></td>
+                  <td>
+                    <strong>{r.symbol}</strong>
+                    {r.added_on && <div className="subtle">Added {r.added_on}</div>}
+                  </td>
+                  <td className="num">{r.price == null ? <span className="subtle">—</span> : money(r.price)}</td>
+                  <td className="num"><Change value={r.day_change_pct} /></td>
+                  <td className="num"><Change value={r.since_added_pct} /></td>
                   <td>{r.decision && <span className={`decision decision-${r.decision}`}>{r.decision}</span>}</td>
                   <td>
                     {r.error ? <span style={{ color: "#b42318" }}>{r.error}</span> : r.reasoning}

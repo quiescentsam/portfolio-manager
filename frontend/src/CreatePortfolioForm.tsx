@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { TriggerPicker, defaultTrigger } from "./TriggerPicker";
+import { WealthsimpleImport } from "./WealthsimpleImport";
 import type { PortfolioKind, PortfolioSummary, StrategyInfo, Trigger } from "./types";
 
 interface Props {
@@ -21,6 +22,7 @@ export function CreatePortfolioForm({ onCreated, onCancel }: Props) {
   const [trigger, setTrigger] = useState<Trigger>(defaultTrigger("daily"));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [source, setSource] = useState<"blank" | "wealthsimple">("blank");
 
   const isSimulation = kind === "simulation";
 
@@ -66,7 +68,7 @@ export function CreatePortfolioForm({ onCreated, onCancel }: Props) {
     }
   }
 
-  return (
+  const blankForm = (
     <form onSubmit={onSubmit}>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       <div className="form-grid">
@@ -154,5 +156,29 @@ export function CreatePortfolioForm({ onCreated, onCancel }: Props) {
         </button>
       </div>
     </form>
+  );
+
+  return (
+    <div>
+      <div className="toolbar" role="group" aria-label="Start from" style={{ marginBottom: 16 }}>
+        <button
+          type="button"
+          className={source === "blank" ? "btn" : "btn btn-secondary"}
+          aria-pressed={source === "blank"}
+          onClick={() => setSource("blank")}
+        >
+          Blank portfolio
+        </button>
+        <button
+          type="button"
+          className={source === "wealthsimple" ? "btn" : "btn btn-secondary"}
+          aria-pressed={source === "wealthsimple"}
+          onClick={() => setSource("wealthsimple")}
+        >
+          Import from Wealthsimple
+        </button>
+      </div>
+      {source === "blank" ? blankForm : <WealthsimpleImport onCreated={onCreated} onCancel={onCancel} />}
+    </div>
   );
 }
