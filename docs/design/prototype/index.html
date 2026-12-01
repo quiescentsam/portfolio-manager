@@ -152,7 +152,9 @@ const state = {
   drawer: null,            // { side, sym, pf }
   search: false,
   searchQuery: "",
-  trDraft: null            // trigger picker draft: { pf, type, ... }
+  trDraft: null,           // trigger picker draft: { pf, type, ... }
+  newPf: false,            // new portfolio panel open
+  npError: null            // validation message in the new portfolio panel
 };
 
 // ---------- Helpers ----------
@@ -295,7 +297,7 @@ function portfolioRow(id) {
     <td class="num">${money(t.totalCad, "CAD")}</td>
     <td class="num ${signClass(t.dayCad)}">${state.hide ? "•••" : pct(t.dayPct)}</td>
     <td class="num ${signClass(t.returnPct)}">${state.hide ? "•••" : pct(t.returnPct)}</td>
-    <td class="num muted">${state.hide ? "•••" : pct(p.benchPct)}</td>
+    <td class="num muted">${state.hide || p.benchPct == null ? (state.hide ? "•••" : "—") : pct(p.benchPct)}</td>
     <td class="num">${t.holdingsCount}</td>
   </tr>`;
 }
@@ -313,7 +315,7 @@ function homeView() {
     ${kpiStrip(t)}
     <div class="grid">
       <section>
-        <div class="panel"><h3>Portfolios <span class="sp"><button data-action="nav" data-value="strategies">Strategies</button></span></h3>
+        <div class="panel"><h3>Portfolios <span class="sp"><button class="primary" data-action="new-pf">New portfolio</button><button data-action="nav" data-value="strategies">Strategies</button></span></h3>
           <table>
             <thead><tr><th>Portfolio</th><th>Strategy</th><th class="num">Value (CAD)</th><th class="num">Day</th><th class="num">Return</th><th class="num">S&amp;P 500 (price-only)</th><th class="num">Holdings</th></tr></thead>
             <tbody>${PORTFOLIO_IDS.map(portfolioRow).join("")}</tbody>
@@ -598,6 +600,30 @@ function refreshPreview() {
   if (rv) rv.disabled = html.includes("alert err");
 }
 
+// ---------- New portfolio ----------
+function newPortfolioDrawer() {
+  const strategyOpts = Object.keys(STRATEGIES).map(x => '<option>' + esc(x) + '</option>').join("");
+  const ttype = "daily";
+  return '<div class="drawer-back" data-action="close-np"></div>' +
+    '<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="np-title">' +
+    '<div style="display:flex; align-items:center; gap:8px"><h2 id="np-title" style="margin:0; font-size:16px">New portfolio</h2>' +
+    '<button class="ghost" style="margin-left:auto" data-action="close-np" aria-label="Close">Close</button></div>' +
+    '<div class="muted" style="font-size:12px; margin-top:4px">A portfolio has one strategy and one trigger.</div>' +
+    '<label for="np-name">Name</label><input id="np-name" placeholder="e.g. Momentum 2027" />' +
+    '<label for="np-kind">Kind</label><select id="np-kind" data-change="np-kind"><option value="Simulation" selected>Simulation</option><option value="Real holdings">Real holdings</option></select>' +
+    '<label for="np-strategy">Strategy</label><select id="np-strategy">' + strategyOpts + '</select>' +
+    '<label for="np-cash">Starting cash (CAD)</label><input id="np-cash" type="number" min="0" step="any" value="10000" />' +
+    '<label for="np-start">Start date</label><input id="np-start" type="date" value="2026-12-01" />' +
+    '<div id="np-end-row"><label for="np-end">End date <span class="hint">simulations only</span></label><input id="np-end" type="date" value="2027-06-30" /></div>' +
+    '<label for="np-trigger-type">Trigger</label><select id="np-trigger-type" data-change="np-trigger-type">' +
+      TRIGGER_TYPES.map(([k, l]) => '<option value="' + k + '"' + (k === ttype ? " selected" : "") + '>' + esc(l) + '</option>').join("") + '</select>' +
+    '<div id="np-trigger-fields" style="margin-top:8px">' + triggerFields(defaultTrigger(ttype)) + '</div>' +
+    '<div class="legend" id="np-kind-note">Simulated: the trigger runs a simulated step.</div>' +
+    (state.npError ? '<div class="alert err" role="alert">' + esc(state.npError) + '</div>' : '') +
+    '<div style="display:flex; gap:8px; margin-top:14px"><button class="primary" data-action="np-save">Create portfolio</button><button data-action="close-np">Cancel</button></div>' +
+    '</aside>';
+}
+
 // ---------- Search ----------
 function searchHtml() {
   const q = state.searchQuery.toLowerCase();
@@ -653,7 +679,8 @@ function render() {
       </div>
     </div>
     ${state.search ? searchHtml() : ""}
-    ${state.drawer ? drawerHtml() : ""}`;
+    ${state.drawer ? drawerHtml() : ""}
+    ${state.newPf ? newPortfolioDrawer() : ""}`;
   if (state.drawer) refreshPreview();
   if (state.search) { const q = document.getElementById("q"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
 }
@@ -707,6 +734,34 @@ document.addEventListener("click", e => {
       msg.textContent = `Prototype only: ${t.side} ${num(t.qty, 0)} ${t.sym} would be recorded in ${PORTFOLIOS[t.pf].name} on ${t.date}. Nothing was saved.`;
       return;
     }
+    case "new-pf": state.newPf = true; state.npError = null; break;
+    case "close-np": state.newPf = false; state.npError = null; break;
+    case "np-save": {
+      const g = id => document.getElementById(id);
+      const name = g("np-name").value.trim();
+      const kind = g("np-kind").value;
+      const cash = parseFloat(g("np-cash").value);
+      const start = g("np-start").value;
+      const end = g("np-end").value;
+      const ttype = g("np-trigger-type").value;
+      let err = null;
+      if (!name) err = "Enter a name.";
+      else if (!(cash > 0)) err = "Starting cash must be above zero.";
+      else if (!start) err = "Enter a start date.";
+      else if (kind === "Simulation" && (!end || end <= start)) err = "A simulation needs an end date after the start date.";
+      if (err) { state.npError = err; break; }
+      const trig = { type: ttype };
+      if (ttype === "daily") trig.time = g("tr-time").value || "16:30";
+      if (ttype === "weekly") { trig.day = g("tr-day").value; trig.time = g("tr-time").value || "16:30"; }
+      if (ttype === "price") trig.pct = parseFloat(g("tr-pct").value) || 3;
+      if (ttype === "webhook") trig.description = g("tr-desc").value.trim();
+      const id = "new" + (PORTFOLIO_IDS.length + 1);
+      PORTFOLIOS[id] = { name, kind, strategy: g("np-strategy").value, cashCad: cash, startCad: cash, start, benchPct: null, trigger: trig, lastFired: "Never (demo)" };
+      PORTFOLIO_IDS.push(id);
+      state.newPf = false; state.npError = null; state.view = "portfolio"; state.pf = id;
+      toast("Created " + name + " for this prototype session only.");
+      break;
+    }
     case "stub": toast(v); return;
     default: break;
   }
@@ -717,6 +772,12 @@ document.addEventListener("change", e => {
   if (el.dataset.change === "pf") { state.pf = el.value; render(); }
   else if (el.dataset.change === "ccyView") { state.ccyView = el.value; render(); }
   else if (el.dataset.change === "trade-pf") { refreshPreview(); }
+  else if (el.dataset.change === "np-kind") {
+    const sim = el.value === "Simulation";
+    document.getElementById("np-end-row").style.display = sim ? "" : "none";
+    document.getElementById("np-kind-note").textContent = sim ? "Simulated: the trigger runs a simulated step." : "Real holdings: you record trades yourself. The trigger prompts a review.";
+  }
+  else if (el.dataset.change === "np-trigger-type") { document.getElementById("np-trigger-fields").innerHTML = triggerFields(defaultTrigger(el.value)); }
   else if (el.dataset.change === "tr-type") { state.trDraft = { pf: state.pf, ...defaultTrigger(el.value) }; render(); }
   else if (el.dataset.change === "trade-sym") { const s = SECURITIES[el.value]; const p = document.getElementById("t-price"); if (p) p.value = s.price; refreshPreview(); }
 });
@@ -727,7 +788,7 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); state.search = true; state.searchQuery = ""; render(); }
-  if (e.key === "Escape") { if (state.search) { state.search = false; render(); } else if (state.drawer) { state.drawer = null; render(); } }
+  if (e.key === "Escape") { if (state.search) { state.search = false; render(); } else if (state.newPf) { state.newPf = false; render(); } else if (state.drawer) { state.drawer = null; render(); } }
   if (e.key === "Enter" && state.search) { const first = document.querySelector(".modal [data-action=open-security]"); if (first) first.click(); }
 });
 render();
