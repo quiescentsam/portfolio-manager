@@ -12,7 +12,7 @@ from alembic import command
 from app.backups import backup_database
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-HEAD = "0005"
+HEAD = "0006"
 BASELINE = "0001"
 
 

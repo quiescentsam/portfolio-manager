@@ -46,6 +46,7 @@ class Portfolio(Base):
     parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     forked_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     changed: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
 
     holdings: Mapped[list[Holding]] = relationship(cascade="all, delete-orphan")
 
@@ -170,3 +171,10 @@ class FxRate(Base):
     date: Mapped[date] = mapped_column(Date)
     rate: Mapped[Decimal] = mapped_column(DecimalText)
     source: Mapped[str] = mapped_column(String(20))
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)

@@ -14,7 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
+from sqlalchemy.orm import Session
 
 from app.db import Base, make_engine, make_session_factory
 from app.decision_client import DecisionClient, build_decision_client
@@ -31,7 +32,19 @@ from app.ledger_service import (
     update_transaction,
 )
 from app.migrate import migrate_database
-from app.models import Account, Decision, FxRate, Holding, LedgerTransaction, Portfolio, Snapshot, WatchlistItem
+from app.models import (
+    Account,
+    AppSetting,
+    AuditLog,
+    Decision,
+    FxRate,
+    Holding,
+    LedgerTransaction,
+    Portfolio,
+    Snapshot,
+    Trade,
+    WatchlistItem,
+)
 from app.money import json_safe
 from app.portfolio_math import benchmark_return, compute_metrics
 from app.portfolio_view import cash_by_currency, holdings_and_cash, trades_for
@@ -46,7 +59,23 @@ from app.trading import record_manual_trade
 from app.triggers import DEFAULT_TRIGGER, Trigger, dump_trigger, parse_trigger, trigger_json, trigger_label
 from app.valuation import value_holdings
 
-BENCHMARK = "^GSPC"  # S&P 500 index price file: GSPC.csv
+BENCHMARK = "^GSPC"  # default benchmark (S&P 500 price index); changed in Settings
+BENCHMARK_PATTERN = r"^\^?[A-Z0-9.\-]{1,20}$"
+EDITABLE_SETTINGS = ("benchmark", "base_currency")
+
+
+def get_setting(session: Session, key: str, default: str) -> str:
+    row = session.get(AppSetting, key)
+    return row.value if row is not None else default
+
+
+def set_setting(session: Session, key: str, value: str) -> None:
+    row = session.get(AppSetting, key)
+    if row is None:
+        session.add(AppSetting(key=key, value=value))
+    else:
+        row.value = value
+    session.commit()
 
 
 class PortfolioCreate(BaseModel):
@@ -89,6 +118,11 @@ class PortfolioCreate(BaseModel):
         elif self.end_date is not None:
             raise ValueError("real portfolios do not have an end_date")
         return self
+
+
+class SettingsUpdate(BaseModel):
+    benchmark: str | None = Field(default=None, pattern=BENCHMARK_PATTERN)
+    base_currency: Literal["CAD", "USD"] | None = None
 
 
 class FxRateIn(BaseModel):
@@ -202,6 +236,7 @@ def create_app(
     scheduler_enabled: bool,
     scheduler_interval_seconds: int = 3600,
     port: int = 8000,
+    demo_mode: bool = False,
     frontend_dist: Path | None = None,
     backup_dir: Path | None = None,
 ) -> FastAPI:
@@ -267,6 +302,7 @@ def create_app(
             "total_value": total,
             "return_pct": (total / p.starting_cash - 1) * 100,
             "holdings_count": len(holdings_and_cash(session, p)[0]),
+            "demo": p.is_demo,
             "last_error": p.last_error,
             "strategy": p.strategy,
             "trigger": trigger_json(parse_trigger(p.trigger_json)),
@@ -542,6 +578,78 @@ def create_app(
                 }
             )
 
+    @app.get("/settings")
+    def read_settings() -> dict:
+        with session_factory() as s:
+            return {
+                "benchmark": get_setting(s, "benchmark", BENCHMARK),
+                "base_currency": get_setting(s, "base_currency", "CAD"),
+                "editable": list(EDITABLE_SETTINGS),
+                "demo_mode": demo_mode,
+                "scheduler_enabled": scheduler_enabled,
+                "scheduler_interval_seconds": scheduler_interval_seconds,
+            }
+
+    @app.put("/settings")
+    def write_settings(body: SettingsUpdate) -> dict:
+        with session_factory() as s:
+            if body.benchmark is not None:
+                set_setting(s, "benchmark", body.benchmark)
+            if body.base_currency is not None:
+                set_setting(s, "base_currency", body.base_currency)
+        return read_settings()
+
+    @app.post("/demo/sample-portfolios", status_code=201)
+    def create_samples() -> list[dict]:
+        """Sample portfolios, only in demo mode. They are marked and can be removed in one step."""
+        if not demo_mode:
+            raise HTTPException(status_code=403, detail="Demo mode is off. Start the app with DEMO_MODE=true.")
+        samples = [
+            PortfolioCreate(
+                name="Sample growth (demo)",
+                kind="simulation",
+                strategy="Momentum",
+                starting_cash=Decimal(100000),
+                start_date=date(2026, 1, 1),
+                end_date=date(2026, 6, 30),
+                universe=[],
+            ),
+            PortfolioCreate(
+                name="Sample income (demo)",
+                kind="real",
+                strategy="Dividend growth",
+                starting_cash=Decimal(50000),
+                start_date=date(2026, 1, 1),
+                universe=["RY.TO"],
+            ),
+        ]
+        created = []
+        with session_factory() as s:
+            for body in samples:
+                summary_row = create_portfolio(body)
+                p = s.get(Portfolio, summary_row["id"])
+                p.is_demo = True
+                s.commit()
+                created.append({**summary_row, "demo": True})
+        return created
+
+    @app.delete("/demo/sample-portfolios", status_code=204)
+    def remove_samples() -> None:
+        """Removes only portfolios marked as demo, and everything recorded under them."""
+        if not demo_mode:
+            raise HTTPException(status_code=403, detail="Demo mode is off. Start the app with DEMO_MODE=true.")
+        with session_factory() as s:
+            ids = [p.id for p in s.execute(select(Portfolio).where(Portfolio.is_demo.is_(True))).scalars()]
+            if not ids:
+                return None
+            for model in (LedgerTransaction, Account, Holding, Trade, Decision, Snapshot):
+                s.execute(delete(model).where(model.portfolio_id.in_(ids)))
+            s.execute(delete(AuditLog).where(AuditLog.portfolio_id.in_(ids)))
+            s.execute(update(Portfolio).where(Portfolio.parent_id.in_(ids)).values(parent_id=None))
+            s.execute(delete(Portfolio).where(Portfolio.id.in_(ids)))
+            s.commit()
+        return None
+
     @app.get("/strategies")
     def strategies() -> list[dict]:
         return list_strategies()
@@ -655,8 +763,8 @@ def create_app(
             series = [(n.date, n.total_value) for n in snapshots]
             metrics = compute_metrics(series, p.starting_cash)
             metrics["benchmark_return_pct"] = benchmark_return(
-                price_provider.get_close(BENCHMARK, p.start_date),
-                price_provider.get_close(BENCHMARK, p.current_date),
+                price_provider.get_close(get_setting(s, "benchmark", BENCHMARK), p.start_date),
+                price_provider.get_close(get_setting(s, "benchmark", BENCHMARK), p.current_date),
             )
 
             detail = summary(s, p)
@@ -841,5 +949,6 @@ def create_default_app() -> FastAPI:
         scheduler_interval_seconds=settings.scheduler_interval_seconds,
         port=settings.port,
         frontend_dist=settings.frontend_dist,
+        demo_mode=settings.demo_mode,
         backup_dir=settings.backup_dir,
     )

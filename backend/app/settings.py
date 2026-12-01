@@ -25,6 +25,7 @@ class Settings:
     scheduler_enabled: bool
     scheduler_interval_seconds: int
     frontend_dist: Path
+    demo_mode: bool = False
 
     @property
     def database_url(self) -> str:
@@ -59,4 +60,5 @@ class Settings:
             scheduler_enabled=env.get("SCHEDULER_ENABLED", "true").strip().lower() in ("true", "1", "yes"),
             scheduler_interval_seconds=int(env.get("SCHEDULER_INTERVAL_SECONDS", "3600")),
             frontend_dist=Path(env.get("FRONTEND_DIST", str(REPO_ROOT / "frontend" / "dist"))),
+            demo_mode=env.get("DEMO_MODE", "false").strip().lower() in ("true", "1", "yes"),
         )
