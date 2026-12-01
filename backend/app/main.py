@@ -123,6 +123,7 @@ class PortfolioCreate(BaseModel):
 class SettingsUpdate(BaseModel):
     benchmark: str | None = Field(default=None, pattern=BENCHMARK_PATTERN)
     base_currency: Literal["CAD", "USD"] | None = None
+    demo_mode: bool | None = None
 
 
 class FxRateIn(BaseModel):
@@ -578,32 +579,13 @@ def create_app(
                 }
             )
 
-    @app.get("/settings")
-    def read_settings() -> dict:
-        with session_factory() as s:
-            return {
-                "benchmark": get_setting(s, "benchmark", BENCHMARK),
-                "base_currency": get_setting(s, "base_currency", "CAD"),
-                "editable": list(EDITABLE_SETTINGS),
-                "demo_mode": demo_mode,
-                "scheduler_enabled": scheduler_enabled,
-                "scheduler_interval_seconds": scheduler_interval_seconds,
-            }
+    def demo_on(session: Session) -> bool:
+        """Demo mode lives in the database (switched in the UI). The environment only sets the starting value."""
+        return get_setting(session, "demo_mode", "true" if demo_mode else "false") == "true"
 
-    @app.put("/settings")
-    def write_settings(body: SettingsUpdate) -> dict:
-        with session_factory() as s:
-            if body.benchmark is not None:
-                set_setting(s, "benchmark", body.benchmark)
-            if body.base_currency is not None:
-                set_setting(s, "base_currency", body.base_currency)
-        return read_settings()
-
-    @app.post("/demo/sample-portfolios", status_code=201)
-    def create_samples() -> list[dict]:
-        """Sample portfolios, only in demo mode. They are marked and can be removed in one step."""
-        if not demo_mode:
-            raise HTTPException(status_code=403, detail="Demo mode is off. Start the app with DEMO_MODE=true.")
+    def load_samples(session: Session) -> list[dict]:
+        if session.execute(select(Portfolio).where(Portfolio.is_demo.is_(True))).scalars().first() is not None:
+            return []  # already loaded
         samples = [
             PortfolioCreate(
                 name="Sample growth (demo)",
@@ -624,30 +606,65 @@ def create_app(
             ),
         ]
         created = []
-        with session_factory() as s:
-            for body in samples:
-                summary_row = create_portfolio(body)
-                p = s.get(Portfolio, summary_row["id"])
-                p.is_demo = True
-                s.commit()
-                created.append({**summary_row, "demo": True})
+        for body in samples:
+            summary_row = create_portfolio(body)
+            p = session.get(Portfolio, summary_row["id"])
+            p.is_demo = True
+            session.commit()
+            created.append({**summary_row, "demo": True})
         return created
 
-    @app.delete("/demo/sample-portfolios", status_code=204)
-    def remove_samples() -> None:
-        """Removes only portfolios marked as demo, and everything recorded under them."""
-        if not demo_mode:
-            raise HTTPException(status_code=403, detail="Demo mode is off. Start the app with DEMO_MODE=true.")
+    def remove_samples(session: Session) -> None:
+        ids = [p.id for p in session.execute(select(Portfolio).where(Portfolio.is_demo.is_(True))).scalars()]
+        if not ids:
+            return
+        for model in (LedgerTransaction, Account, Holding, Trade, Decision, Snapshot):
+            session.execute(delete(model).where(model.portfolio_id.in_(ids)))
+        session.execute(delete(AuditLog).where(AuditLog.portfolio_id.in_(ids)))
+        session.execute(update(Portfolio).where(Portfolio.parent_id.in_(ids)).values(parent_id=None))
+        session.execute(delete(Portfolio).where(Portfolio.id.in_(ids)))
+        session.commit()
+
+    @app.get("/settings")
+    def read_settings() -> dict:
         with session_factory() as s:
-            ids = [p.id for p in s.execute(select(Portfolio).where(Portfolio.is_demo.is_(True))).scalars()]
-            if not ids:
-                return None
-            for model in (LedgerTransaction, Account, Holding, Trade, Decision, Snapshot):
-                s.execute(delete(model).where(model.portfolio_id.in_(ids)))
-            s.execute(delete(AuditLog).where(AuditLog.portfolio_id.in_(ids)))
-            s.execute(update(Portfolio).where(Portfolio.parent_id.in_(ids)).values(parent_id=None))
-            s.execute(delete(Portfolio).where(Portfolio.id.in_(ids)))
-            s.commit()
+            return {
+                "benchmark": get_setting(s, "benchmark", BENCHMARK),
+                "base_currency": get_setting(s, "base_currency", "CAD"),
+                "editable": list(EDITABLE_SETTINGS),
+                "demo_mode": demo_on(s),
+                "scheduler_enabled": scheduler_enabled,
+                "scheduler_interval_seconds": scheduler_interval_seconds,
+            }
+
+    @app.put("/settings")
+    def write_settings(body: SettingsUpdate) -> dict:
+        with session_factory() as s:
+            if body.benchmark is not None:
+                set_setting(s, "benchmark", body.benchmark)
+            if body.base_currency is not None:
+                set_setting(s, "base_currency", body.base_currency)
+            if body.demo_mode is not None:
+                set_setting(s, "demo_mode", "true" if body.demo_mode else "false")
+                if body.demo_mode:
+                    load_samples(s)
+                else:
+                    remove_samples(s)
+        return read_settings()
+
+    @app.post("/demo/sample-portfolios", status_code=201)
+    def create_samples() -> list[dict]:
+        with session_factory() as s:
+            if not demo_on(s):
+                raise HTTPException(status_code=403, detail="Demo mode is off. Turn it on in Settings.")
+            return load_samples(s)
+
+    @app.delete("/demo/sample-portfolios", status_code=204)
+    def delete_samples() -> None:
+        with session_factory() as s:
+            if not demo_on(s):
+                raise HTTPException(status_code=403, detail="Demo mode is off. Turn it on in Settings.")
+            remove_samples(s)
         return None
 
     @app.get("/strategies")

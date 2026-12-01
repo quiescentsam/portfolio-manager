@@ -76,3 +76,40 @@ def test_benchmark_setting_is_used_for_the_benchmark_return():
         ).json()["id"]
         detail = c.get(f"/portfolios/{pid}").json()
     assert "benchmark_return_pct" in detail["metrics"]
+
+
+def test_turning_demo_mode_on_in_the_ui_loads_samples_and_off_removes_them():
+    with client(demo_mode=False) as c:
+        r = c.put("/settings", json={"demo_mode": True})
+        assert r.status_code == 200
+        assert r.json()["demo_mode"] is True
+        listed = c.get("/portfolios").json()
+        assert len(listed) == 2 and all(p["demo"] for p in listed)
+        r = c.put("/settings", json={"demo_mode": False})
+        assert r.json()["demo_mode"] is False
+        assert c.get("/portfolios").json() == []
+
+
+def test_turning_demo_mode_on_keeps_real_portfolios_and_does_not_duplicate_samples():
+    with client(demo_mode=False) as c:
+        c.post(
+            "/portfolios",
+            json={"name": "Mine", "kind": "real", "starting_cash": 100, "start_date": "2026-01-01", "universe": []},
+        )
+        c.put("/settings", json={"demo_mode": True})
+        c.put("/settings", json={"demo_mode": True})
+        names = sorted(p["name"] for p in c.get("/portfolios").json())
+        assert names == ["Mine", "Sample growth (demo)", "Sample income (demo)"]
+
+
+def test_demo_mode_set_in_the_database_survives_restart_without_env():
+    app = create_app(
+        database_url="sqlite://",
+        decision_client=FakeDecisionClient(),
+        price_provider=FakePriceProvider(),
+        scheduler_enabled=False,
+        demo_mode=False,
+    )
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
+        c.put("/settings", json={"demo_mode": True})
+        assert c.get("/settings").json()["demo_mode"] is True
