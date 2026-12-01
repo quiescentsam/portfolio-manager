@@ -102,9 +102,9 @@ const SECURITIES = {
 
 // Each portfolio: one strategy, one kind, cash, and a starting value for the return calculation (demo).
 const PORTFOLIOS = {
-  "growth": { name: "Growth", kind: "Simulation", strategy: "Momentum",        cashCad: 182.40, startCad: 40000, start: "2026-01-01", benchPct: 11.2, trigger: "Schedule: daily after close" },
-  "income": { name: "Income", kind: "Real holdings", strategy: "Dividend growth", cashCad: 0,      startCad: 45000, start: "2024-03-15", benchPct: 14.9, trigger: "Event: price move beyond 3% in a day" },
-  "core":   { name: "Core index", kind: "Real holdings", strategy: "Index core",   cashCad: 0,      startCad: 35000, start: "2023-06-01", benchPct: 26.4, trigger: "Schedule: weekly, Fridays 16:30" }
+  "growth": { name: "Growth", kind: "Simulation", strategy: "Momentum",        cashCad: 182.40, startCad: 40000, start: "2026-01-01", benchPct: 11.2, trigger: { type: "daily", time: "16:30" }, lastFired: "2026-11-30 16:30 (simulated)" },
+  "income": { name: "Income", kind: "Real holdings", strategy: "Dividend growth", cashCad: 0,      startCad: 45000, start: "2024-03-15", benchPct: 14.9, trigger: { type: "price", pct: 3 }, lastFired: "Never (demo)" },
+  "core":   { name: "Core index", kind: "Real holdings", strategy: "Index core",   cashCad: 0,      startCad: 35000, start: "2023-06-01", benchPct: 26.4, trigger: { type: "weekly", day: "Fri", time: "16:30" }, lastFired: "2026-11-28 16:30 (demo)" }
 };
 const PORTFOLIO_IDS = Object.keys(PORTFOLIOS);
 
@@ -151,7 +151,8 @@ const state = {
   chartType: "line",
   drawer: null,            // { side, sym, pf }
   search: false,
-  searchQuery: ""
+  searchQuery: "",
+  trDraft: null            // trigger picker draft: { pf, type, ... }
 };
 
 // ---------- Helpers ----------
@@ -223,6 +224,58 @@ function rangeButtons(current, action) {
     `<button class="${r === current ? "on" : ""}" data-action="${action}" data-value="${r}" aria-pressed="${r === current}">${r}</button>`).join("") + `</span>`;
 }
 
+// ---------- Triggers ----------
+const TRIGGER_TYPES = [
+  ["daily", "Schedule: daily after close"],
+  ["weekly", "Schedule: weekly or custom"],
+  ["price", "Event: price move"],
+  ["signal", "Event: signal or decision change"],
+  ["webhook", "Webhook: external event"]
+];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+function defaultTrigger(type) {
+  return { daily: { type: "daily", time: "16:30" }, weekly: { type: "weekly", day: "Fri", time: "16:30" },
+    price: { type: "price", pct: 3 }, signal: { type: "signal" }, webhook: { type: "webhook", description: "" } }[type];
+}
+function triggerLabel(t) {
+  switch (t.type) {
+    case "daily": return "Daily at " + t.time + ", after close";
+    case "weekly": return "Weekly, " + t.day + " at " + t.time;
+    case "price": return "Price move beyond " + t.pct + "% in a day";
+    case "signal": return "Decision or signal change";
+    case "webhook": return "Webhook" + (t.description ? ": " + t.description : "");
+    default: return "Not set";
+  }
+}
+function triggerFields(t) {
+  const input = (id, label, value, type, extra) => '<label for="' + id + '">' + label + '</label><input id="' + id + '" type="' + type + '" value="' + esc(value) + '" ' + (extra || "") + ' />';
+  switch (t.type) {
+    case "daily": return input("tr-time", "Run at (local time, after close)", t.time, "time");
+    case "weekly": return '<label for="tr-day">Day</label><select id="tr-day">' + WEEKDAYS.map(d => '<option' + (d === t.day ? " selected" : "") + '>' + d + '</option>').join("") + '</select>' + input("tr-time", "Run at (local time)", t.time, "time");
+    case "price": return input("tr-pct", "Move threshold (% in one day)", t.pct, "number", 'min="0.1" step="0.1"');
+    case "signal": return '<div class="alert info">Runs when a decision for a holding changes. Needs the decision service, which is not configured.</div>';
+    case "webhook": return '<label for="tr-desc">Description of the event</label><input id="tr-desc" type="text" value="' + esc(t.description || "") + '" placeholder="e.g. earnings released" /><div class="legend">Callers must send the token from the environment variable. Only local callers can reach the receiver.</div>';
+    default: return "";
+  }
+}
+function draftFor(id) {
+  return state.trDraft && state.trDraft.pf === id ? state.trDraft : { pf: id, ...PORTFOLIOS[id].trigger };
+}
+function triggerPicker(id) {
+  const p = PORTFOLIOS[id], d = draftFor(id);
+  const note = p.kind === "Simulation"
+    ? '<div class="legend">Simulated portfolio: the trigger runs a simulated step.</div>'
+    : '<div class="legend">Real holdings: the trigger prompts a review. It never places or records a trade.</div>';
+  return '<div class="panel"><h3>Trigger</h3><div class="pad">' +
+    '<div class="row"><span>Current</span><span>' + esc(triggerLabel(p.trigger)) + '</span></div>' +
+    '<div class="row"><span>Last fired</span><span class="muted">' + esc(p.lastFired) + '</span></div>' +
+    '<label for="tr-type">Trigger type</label><select id="tr-type" data-change="tr-type">' +
+    TRIGGER_TYPES.map(([k, l]) => '<option value="' + k + '"' + (k === d.type ? " selected" : "") + '>' + esc(l) + '</option>').join("") +
+    '</select><div style="margin-top:8px">' + triggerFields(d) + '</div>' + note +
+    '<div style="margin-top:10px; display:flex; gap:6px"><button class="primary" data-action="save-trigger" data-value="' + id + '">Save trigger</button></div>' +
+    '</div></div>';
+}
+
 // ---------- Views ----------
 function kpiStrip(t) {
   return `<div class="kpis" aria-label="Summary">
@@ -238,7 +291,7 @@ function portfolioRow(id) {
   const simTag = p.kind === "Simulation" ? `<span class="tag">Simulated</span>` : `<span class="tag" style="background:var(--line);color:var(--text)">Recorded by you</span>`;
   return `<tr class="click" data-action="open-portfolio" data-value="${id}" tabindex="0">
     <td><strong>${esc(p.name)}</strong><div class="muted" style="font-size:11px">${esc(p.kind)}</div></td>
-    <td>${esc(p.strategy)} ${simTag}<div class="muted" style="font-size:11px">Trigger: ${esc(p.trigger)}</div></td>
+    <td>${esc(p.strategy)} ${simTag}<div class="muted" style="font-size:11px">Trigger: ${esc(triggerLabel(p.trigger))}</div></td>
     <td class="num">${money(t.totalCad, "CAD")}</td>
     <td class="num ${signClass(t.dayCad)}">${state.hide ? "•••" : pct(t.dayPct)}</td>
     <td class="num ${signClass(t.returnPct)}">${state.hide ? "•••" : pct(t.returnPct)}</td>
@@ -351,12 +404,12 @@ function portfolioView() {
         ${simNote}
       </section>
       <aside>
+        ${triggerPicker(id)}
         <div class="panel"><h3>Strategy</h3><div class="pad">
           <div class="row"><span>Name</span><span>${esc(p.strategy)}</span></div>
           <div class="row"><span>Position size</span><span>${STRATEGIES[p.strategy].positionPct ? STRATEGIES[p.strategy].positionPct + "% of value per buy" : "Not applicable"}</span></div>
           <div class="row"><span>Universe</span><span>${STRATEGIES[p.strategy].universe.join(", ")}</span></div>
-          <div class="row"><span>Trigger</span><span>${esc(p.trigger)}</span></div>
-          <div style="margin-top:10px"><button data-action="stub" data-value="Changing a trigger is planned (Phase 3). Prototype only.">Change trigger</button></div>
+          <div class="row"><span>Trigger</span><span>${esc(triggerLabel(p.trigger))}</span></div>
           <p class="muted" style="margin:8px 0 0">${esc(STRATEGIES[p.strategy].desc)}</p>
           <div style="margin-top:10px"><button data-action="stub" data-value="Changing a strategy is planned (Phase 3). Prototype only.">Change strategy</button></div>
         </div></div>
@@ -425,6 +478,18 @@ function securityView() {
         <div class="panel"><h3>Signals</h3><div class="pad"><div class="alert info">Decision service not configured. Nothing is shown.</div></div></div>
       </aside>
     </div>`;
+}
+
+function triggersView() {
+  const rows = PORTFOLIO_IDS.map(id => {
+    const p = PORTFOLIOS[id];
+    return '<tr><td><strong>' + esc(p.name) + '</strong><div class="muted" style="font-size:11px">' + esc(p.kind) + '</div></td>' +
+      '<td>' + esc(triggerLabel(p.trigger)) + '</td><td class="muted">' + esc(p.lastFired) + '</td>' +
+      '<td class="num"><button data-action="open-portfolio" data-value="' + id + '">Edit trigger</button></td></tr>';
+  }).join("");
+  return '<div class="panel"><h3>Triggers</h3>' +
+    '<table><thead><tr><th>Portfolio</th><th>Trigger</th><th>Last fired</th><th class="num">Action</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<div class="pad legend">Each portfolio has one trigger. Event triggers that need price or signal data run as simulations until those providers are connected. Webhook triggers only accept calls from local callers.</div></div>';
 }
 
 function plannedView(name) {
@@ -546,7 +611,7 @@ function searchHtml() {
 
 // ---------- Shell ----------
 const NAV = [
-  ["home", "Home"], ["portfolio", "Portfolios"], ["strategies", "Strategies"], ["security", "Security"],
+  ["home", "Home"], ["portfolio", "Portfolios"], ["strategies", "Strategies"], ["triggers", "Triggers"], ["security", "Security"],
   ["planned:Activity", "Activity"], ["planned:Watchlists", "Watchlists"], ["planned:Performance", "Performance"],
   ["planned:Compare", "Compare"], ["planned:Allocation", "Allocation"], ["planned:Income", "Income"],
   ["planned:Reports", "Reports"], ["planned:Alerts", "Alerts"], ["planned:Settings", "Settings"]
@@ -558,11 +623,12 @@ function render() {
   if (state.view === "home") content = homeView();
   else if (state.view === "portfolio") content = portfolioView();
   else if (state.view === "strategies") content = strategiesView();
+  else if (state.view === "triggers") content = triggersView();
   else if (state.view === "security") content = securityView();
   else content = plannedView(state.plannedName);
-  const title = { home: "Home", portfolio: PORTFOLIOS[state.pf].name, strategies: "Strategies", security: state.sym, planned: state.plannedName }[state.view];
+  const title = { home: "Home", portfolio: PORTFOLIOS[state.pf].name, strategies: "Strategies", triggers: "Triggers", security: state.sym, planned: state.plannedName }[state.view];
   const isOn = k => (k === "home" && state.view === "home") || (k === "portfolio" && state.view === "portfolio") ||
-    (k === "strategies" && state.view === "strategies") || (k === "security" && state.view === "security") ||
+    (k === "strategies" && state.view === "strategies") || (k === "triggers" && state.view === "triggers") || (k === "security" && state.view === "security") ||
     (k.startsWith("planned:") && state.view === "planned" && state.plannedName === k.slice(8));
   const nav = NAV.map(([k, label]) => {
     const on = isOn(k);
@@ -609,7 +675,18 @@ document.addEventListener("click", e => {
   switch (a) {
     case "nav": state.view = v; state.drawer = null; break;
     case "planned": state.view = "planned"; state.plannedName = v; break;
-    case "open-portfolio": state.view = "portfolio"; state.pf = v; break;
+    case "open-portfolio": state.view = "portfolio"; state.pf = v; state.trDraft = null; break;
+    case "save-trigger": {
+      const d = draftFor(v), read = id => document.getElementById(id);
+      const next = { type: d.type };
+      if (d.type === "daily") next.time = read("tr-time").value || "16:30";
+      if (d.type === "weekly") { next.day = read("tr-day").value; next.time = read("tr-time").value || "16:30"; }
+      if (d.type === "price") next.pct = parseFloat(read("tr-pct").value) || 3;
+      if (d.type === "webhook") next.description = read("tr-desc").value.trim();
+      PORTFOLIOS[v].trigger = next; state.trDraft = null;
+      toast("Trigger saved for " + PORTFOLIOS[v].name + " (prototype only, not stored).");
+      break;
+    }
     case "range": state.range = v; break;
     case "chart": state.chartType = v; break;
     case "mode": state.mode = v; break;
@@ -640,6 +717,7 @@ document.addEventListener("change", e => {
   if (el.dataset.change === "pf") { state.pf = el.value; render(); }
   else if (el.dataset.change === "ccyView") { state.ccyView = el.value; render(); }
   else if (el.dataset.change === "trade-pf") { refreshPreview(); }
+  else if (el.dataset.change === "tr-type") { state.trDraft = { pf: state.pf, ...defaultTrigger(el.value) }; render(); }
   else if (el.dataset.change === "trade-sym") { const s = SECURITIES[el.value]; const p = document.getElementById("t-price"); if (p) p.value = s.price; refreshPreview(); }
 });
 document.addEventListener("input", e => {
