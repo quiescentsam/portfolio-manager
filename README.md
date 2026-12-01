@@ -26,6 +26,16 @@ make test
 make lint
 ```
 
+## Where the data lives
+
+Code lives in this repository. Data never does. The database, backups and price files are kept in one folder per user, outside the repository:
+
+- macOS: `~/Library/Application Support/PortfolioManager`
+- Windows: `%LOCALAPPDATA%\PortfolioManager`
+- Linux: `$XDG_DATA_HOME/PortfolioManager` (default `~/.local/share/PortfolioManager`)
+
+Set `DATA_DIR` to an absolute path to use another folder. A relative path is refused, so the data location never depends on where the app is started.
+
 ## Configuration
 
 Settings come from environment variables or `.env` (see `.env.example`). `HOST` must be `127.0.0.1`; any other value stops the app at startup.

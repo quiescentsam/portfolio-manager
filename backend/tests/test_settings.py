@@ -5,13 +5,16 @@ import pytest
 from app.settings import Settings
 
 
-def test_defaults_are_loopback_and_local_data_folder():
+def test_defaults_are_loopback_and_the_application_data_folder():
+    from app.settings import default_data_dir
+
     s = Settings.from_env({})
     assert s.host == "127.0.0.1"
     assert s.port == 8000
-    assert s.data_dir == Path("data")
-    assert s.database_url == "sqlite:///data/portfolio.db"
-    assert s.backup_dir == Path("data/backups")
+    assert s.data_dir == default_data_dir({})
+    assert s.data_dir.is_absolute()
+    assert s.database_url == f"sqlite:///{s.data_dir.as_posix()}/portfolio.db"
+    assert s.backup_dir == s.data_dir / "backups"
     assert s.scheduler_enabled is True
 
 
