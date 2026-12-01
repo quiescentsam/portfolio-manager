@@ -15,6 +15,8 @@ export function PortfolioList({ portfolios, onOpen }: Props) {
       <thead>
         <tr>
           <th>Name</th>
+          <th>Strategy</th>
+          <th>Trigger</th>
           <th>Status</th>
           <th>Period</th>
           <th className="num">Starting cash</th>
@@ -28,8 +30,11 @@ export function PortfolioList({ portfolios, onOpen }: Props) {
           <tr key={p.id} className="clickable" onClick={() => onOpen(p.id)}>
             <td>
               <strong>{p.name}</strong>
+              {p.parent_id !== null && <div className="subtle">Copy of an earlier portfolio</div>}
               {p.last_error && <div className="subtle" style={{ color: "#b42318" }}>Error: {p.last_error}</div>}
             </td>
+            <td>{p.strategy}</td>
+            <td className="subtle">{p.trigger_label}</td>
             <td>
               <span className={`pill pill-${p.status}`}>{p.status}</span>
             </td>

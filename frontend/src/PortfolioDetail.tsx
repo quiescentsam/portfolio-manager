@@ -1,16 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { LineagePanel } from "./LineagePanel";
 import { money, percent } from "./format";
 import type { PortfolioDetail as Detail } from "./types";
 
 interface Props {
   portfolioId: number;
   onBack: () => void;
+  onOpen: (id: number) => void;
 }
 
 const signClass = (n: number) => (n >= 0 ? "pos" : "neg");
 
-export function PortfolioDetail({ portfolioId, onBack }: Props) {
+export function PortfolioDetail({ portfolioId, onBack, onOpen }: Props) {
   const [p, setP] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,6 +94,8 @@ export function PortfolioDetail({ portfolioId, onBack }: Props) {
 
       {p.last_error && <div className="alert alert-warn" role="alert">Last error: {p.last_error}</div>}
       {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+      <LineagePanel p={p} onOpen={onOpen} />
 
       <div className="kpis">
         <Tile label="Total value" value={money(p.total_value)} />

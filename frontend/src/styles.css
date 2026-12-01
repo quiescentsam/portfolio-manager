@@ -219,3 +219,5 @@ table.data tr.clickable:hover td { background: #f8fafc; }
   .kpis { grid-template-columns: repeat(2, 1fr); }
   .form-grid { grid-template-columns: 1fr; }
 }
+
+.alert-info { background: var(--accent-soft, #eef2ff); color: var(--text, #101828); }

@@ -3,12 +3,18 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { api } from "./api";
-import type { PortfolioSummary, PortfolioDetail, WatchRow } from "./types";
+import type { PortfolioSummary, PortfolioDetail, StrategyInfo, WatchRow } from "./types";
 
 const summary: PortfolioSummary = {
   id: 1,
   name: "Momentum A",
   kind: "simulation",
+  strategy: "Momentum",
+  trigger: { type: "daily", time: "16:30" },
+  trigger_label: "Daily at 16:30, after close",
+  parent_id: null,
+  forked_on: null,
+  changed: null,
   status: "active",
   starting_cash: 10000,
   start_date: "2026-01-01",
@@ -57,9 +63,17 @@ const detail: PortfolioDetail = {
   snapshots: [{ date: "2026-01-02", cash: 9000, holdings_value: 1500, total_value: 10500 }],
 };
 
+const strategies: StrategyInfo[] = [
+  { name: "Momentum", description: "Simulated.", position_pct: 0.1, universe: ["AAPL"] },
+  { name: "Index core", description: "Real holdings.", position_pct: 0, universe: ["VFV.TO"] },
+  { name: "Manual", description: "No preset settings.", position_pct: 0.1, universe: [] },
+];
+
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(api, "listPortfolios").mockResolvedValue([summary]);
+  vi.spyOn(api, "listStrategies").mockResolvedValue(strategies);
+  vi.spyOn(api, "getFamily").mockResolvedValue([summary]);
 });
 
 describe("portfolio list", () => {
@@ -179,3 +193,59 @@ describe("create portfolio", () => {
     expect(screen.queryByLabelText(/end date/i)).toBeNull();
   });
 });
+
+describe("strategy and trigger changes create copies", () => {
+  it("saving a new strategy creates a copy and does not edit the original", async () => {
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(detail);
+    const copy = { ...summary, id: 2, name: "Momentum A (copy)", strategy: "Index core", parent_id: 1 };
+    const createCopy = vi.spyOn(api, "createCopy").mockResolvedValue(copy);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+
+    await userEvent.selectOptions(screen.getByLabelText(/change strategy/i), "Index core");
+    await userEvent.click(screen.getByRole("button", { name: /save strategy as copy/i }));
+
+    await waitFor(() => expect(createCopy).toHaveBeenCalledTimes(1));
+    expect(createCopy.mock.calls[0]).toEqual([1, { strategy: "Index core" }]);
+  });
+
+  it("shows the lineage banner on a copy", async () => {
+    const copyDetail: PortfolioDetail = {
+      ...detail,
+      id: 2,
+      name: "Momentum A (copy)",
+      parent_id: 1,
+      forked_on: "2026-12-01",
+      changed: "strategy Momentum → Index core",
+    };
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(copyDetail);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    expect(await screen.findByText(/Copy made 2026-12-01 to change strategy Momentum → Index core/)).toBeInTheDocument();
+  });
+
+  it("the Triggers view creates a copy with the chosen trigger", async () => {
+    const createCopy = vi
+      .spyOn(api, "createCopy")
+      .mockResolvedValue({ ...summary, id: 3, name: "Momentum A (copy)", parent_id: 1 });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /^triggers$/i }));
+    await userEvent.selectOptions(screen.getByLabelText(/apply to portfolio/i), "1");
+    await userEvent.selectOptions(screen.getByLabelText(/trigger type/i), "weekly");
+    await userEvent.click(screen.getByRole("button", { name: /save trigger as copy/i }));
+
+    await waitFor(() => expect(createCopy).toHaveBeenCalledTimes(1));
+    expect(createCopy.mock.calls[0][1]).toEqual({ trigger: { type: "weekly", day: "Fri", time: "16:30" } });
+  });
+
+  it("the create form offers strategies and a trigger", async () => {
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([]);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /new portfolio/i }));
+    const strategy = await screen.findByLabelText(/^strategy$/i);
+    expect(strategy).toBeInTheDocument();
+    expect(screen.getByLabelText(/trigger type/i)).toBeInTheDocument();
+  });
+});
+

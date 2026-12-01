@@ -3,13 +3,18 @@ import { api } from "./api";
 import { CreatePortfolioForm } from "./CreatePortfolioForm";
 import { PortfolioDetail } from "./PortfolioDetail";
 import { PortfolioList } from "./PortfolioList";
+import { StrategiesView } from "./StrategiesView";
+import { TriggersView } from "./TriggersView";
 import { Watchlist } from "./Watchlist";
+import { money, percent } from "./format";
 import type { PortfolioSummary } from "./types";
 
 type View =
   | { kind: "list" }
   | { kind: "create" }
   | { kind: "detail"; id: number }
+  | { kind: "strategies" }
+  | { kind: "triggers" }
   | { kind: "watchlist" };
 
 export function App() {
@@ -44,6 +49,12 @@ export function App() {
     };
   }, []);
 
+  const combinedTotal = portfolios.reduce((sum, p) => sum + p.total_value, 0);
+  const combinedStart = portfolios.reduce((sum, p) => sum + p.starting_cash, 0);
+  const combinedReturn = combinedStart > 0 ? (combinedTotal / combinedStart - 1) * 100 : 0;
+
+  const open = (id: number) => setView({ kind: "detail", id });
+
   return (
     <>
       <header className="topbar">
@@ -52,8 +63,10 @@ export function App() {
             <button className="brand" onClick={() => setView({ kind: "list" })}>
               Portfolio <span>Manager</span>
             </button>
-            <nav style={{ display: "flex", gap: 16 }}>
-              <button className="btn btn-ghost" onClick={() => setView({ kind: "list" })}>Portfolios</button>
+            <nav aria-label="Primary" style={{ display: "flex", gap: 16 }}>
+              <button className="btn btn-ghost" onClick={() => setView({ kind: "list" })}>Home</button>
+              <button className="btn btn-ghost" onClick={() => setView({ kind: "strategies" })}>Strategies</button>
+              <button className="btn btn-ghost" onClick={() => setView({ kind: "triggers" })}>Triggers</button>
               <button className="btn btn-ghost" onClick={() => setView({ kind: "watchlist" })}>Watchlist</button>
             </nav>
           </div>
@@ -69,14 +82,28 @@ export function App() {
             <div className="page-head">
               <div>
                 <h1>Portfolios</h1>
-                <div className="subtle">Snapshot of simulation and real stock portfolios</div>
+                <div className="subtle">Snapshot of all portfolios, with the combined total</div>
               </div>
               <button className="btn" onClick={() => setView({ kind: "create" })}>
                 New portfolio
               </button>
             </div>
+            <div className="kpis" aria-label="Combined">
+              <div className="card kpi">
+                <div className="label">Combined total</div>
+                <div className="value">{money(combinedTotal)}</div>
+              </div>
+              <div className="card kpi">
+                <div className="label">Combined return</div>
+                <div className={`value ${combinedReturn >= 0 ? "pos" : "neg"}`}>{percent(combinedReturn)}</div>
+              </div>
+              <div className="card kpi">
+                <div className="label">Portfolios</div>
+                <div className="value">{portfolios.length}</div>
+              </div>
+            </div>
             <div className="card">
-              <PortfolioList portfolios={portfolios} onOpen={(id) => setView({ kind: "detail", id })} />
+              <PortfolioList portfolios={portfolios} onOpen={open} />
             </div>
           </>
         )}
@@ -100,11 +127,21 @@ export function App() {
         {view.kind === "detail" && (
           <PortfolioDetail
             portfolioId={view.id}
+            onOpen={(id) => {
+              open(id);
+              refresh();
+            }}
             onBack={() => {
               setView({ kind: "list" });
               refresh();
             }}
           />
+        )}
+
+        {view.kind === "strategies" && <StrategiesView portfolios={portfolios} />}
+
+        {view.kind === "triggers" && (
+          <TriggersView portfolios={portfolios} onOpen={open} onChanged={refresh} />
         )}
 
         {view.kind === "watchlist" && <Watchlist />}

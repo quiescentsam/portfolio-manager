@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
-import type { PortfolioKind, PortfolioSummary } from "./types";
+import { TriggerPicker, defaultTrigger } from "./TriggerPicker";
+import type { PortfolioKind, PortfolioSummary, StrategyInfo, Trigger } from "./types";
 
 interface Props {
   onCreated: (p: PortfolioSummary) => void;
@@ -15,10 +16,28 @@ export function CreatePortfolioForm({ onCreated, onCancel }: Props) {
   const [endDate, setEndDate] = useState("");
   const [positionPct, setPositionPct] = useState("10");
   const [universe, setUniverse] = useState("");
+  const [strategy, setStrategy] = useState("Manual");
+  const [strategies, setStrategies] = useState<StrategyInfo[]>([]);
+  const [trigger, setTrigger] = useState<Trigger>(defaultTrigger("daily"));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const isSimulation = kind === "simulation";
+
+  useEffect(() => {
+    let active = true;
+    api
+      .listStrategies()
+      .then((list) => {
+        if (active) setStrategies(list);
+      })
+      .catch(() => {
+        // strategies are optional for creating a portfolio; the select shows Manual
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -31,6 +50,8 @@ export function CreatePortfolioForm({ onCreated, onCancel }: Props) {
       const created = await api.createPortfolio({
         name: name.trim(),
         kind,
+        strategy,
+        trigger,
         starting_cash: Number(startingCash),
         start_date: startDate,
         ...(isSimulation ? { end_date: endDate } : {}),
@@ -96,6 +117,19 @@ export function CreatePortfolioForm({ onCreated, onCancel }: Props) {
             <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
           </label>
         )}
+        <label className="field">
+          Strategy
+          <select value={strategy} onChange={(e) => setStrategy(e.target.value)}>
+            {strategies.map((s) => (
+              <option key={s.name} value={s.name}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="field full">
+          <TriggerPicker id="create-trigger" value={trigger} onChange={setTrigger} />
+        </div>
         <label className="field full">
           Universe
           <span className="hint">

@@ -1,7 +1,9 @@
 import type {
+  CopyInput,
   CreatePortfolioInput,
   PortfolioDetail,
   PortfolioSummary,
+  StrategyInfo,
   TradeInput,
   WatchRow,
 } from "./types";
@@ -41,6 +43,10 @@ export const api = {
       { method: "POST", body: JSON.stringify(input) },
     ),
   exportUrl: (id: number) => `${BASE_URL}/portfolios/${id}/export.csv`,
+  listStrategies: () => request<StrategyInfo[]>("/strategies"),
+  createCopy: (id: number, input: CopyInput) =>
+    request<PortfolioSummary>(`/portfolios/${id}/copies`, { method: "POST", body: JSON.stringify(input) }),
+  getFamily: (id: number) => request<PortfolioSummary[]>(`/portfolios/${id}/family`),
   listWatchlist: (asOf?: string) =>
     request<WatchRow[]>(`/watchlist${asOf ? `?as_of=${asOf}` : ""}`),
   addWatch: (symbol: string) =>

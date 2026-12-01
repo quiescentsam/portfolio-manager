@@ -1,10 +1,30 @@
 export type Decision = "BUY" | "SELL" | "HOLD";
 export type PortfolioKind = "simulation" | "real";
 
+export type Trigger =
+  | { type: "daily"; time: string }
+  | { type: "weekly"; day: string; time: string }
+  | { type: "price"; pct: string | number }
+  | { type: "signal" }
+  | { type: "webhook"; description?: string };
+
+export interface StrategyInfo {
+  name: string;
+  description: string;
+  position_pct: number;
+  universe: string[];
+}
+
 export interface PortfolioSummary {
   id: number;
   name: string;
   kind: PortfolioKind;
+  strategy: string;
+  trigger: Trigger;
+  trigger_label: string;
+  parent_id: number | null;
+  forked_on: string | null;
+  changed: string | null;
   status: "active" | "completed";
   starting_cash: number;
   start_date: string;
@@ -82,6 +102,8 @@ export interface PortfolioDetail extends PortfolioSummary {
 export interface CreatePortfolioInput {
   name: string;
   kind: PortfolioKind;
+  strategy?: string;
+  trigger?: Trigger;
   starting_cash: number;
   start_date: string;
   end_date?: string;
@@ -103,4 +125,9 @@ export interface WatchRow {
   decision: Decision | null;
   reasoning: string | null;
   error: string | null;
+}
+
+export interface CopyInput {
+  strategy?: string;
+  trigger?: Trigger;
 }
