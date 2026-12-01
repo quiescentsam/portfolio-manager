@@ -140,3 +140,68 @@ export interface SecurityPrices {
   bars: { date: string; open: number; high: number; low: number; close: number }[];
   message: string | null;
 }
+
+export type LedgerType =
+  | "buy"
+  | "sell"
+  | "dividend"
+  | "interest"
+  | "fee"
+  | "deposit"
+  | "withdrawal"
+  | "transfer"
+  | "split"
+  | "conversion"
+  | "opening_balance";
+
+export interface AccountRow {
+  id: number;
+  name: string;
+  type: string;
+  institution: string | null;
+  base_currency: "CAD" | "USD";
+}
+
+export interface LedgerTx {
+  id: number;
+  type: LedgerType;
+  date: string;
+  account_id: number;
+  to_account_id: number | null;
+  symbol: string | null;
+  currency: "CAD" | "USD";
+  quantity: number | null;
+  price: number | null;
+  fee: number;
+  amount: number | null;
+  amount2: number | null;
+  currency2: "CAD" | "USD" | null;
+  ratio: number | null;
+  notes: string | null;
+  revision: number;
+}
+
+export interface NewLedgerTx {
+  type: LedgerType;
+  date: string;
+  account_id: number;
+  to_account_id?: number | null;
+  symbol?: string | null;
+  currency?: "CAD" | "USD";
+  quantity?: number | null;
+  price?: number | null;
+  fee?: number;
+  amount?: number | null;
+  amount2?: number | null;
+  currency2?: "CAD" | "USD" | null;
+  ratio?: number | null;
+  notes?: string | null;
+}
+
+export interface HistoryRow {
+  id: number;
+  action: "add" | "update" | "delete" | "undo";
+  entity_id: number | null;
+  undone: boolean;
+  at: string;
+}

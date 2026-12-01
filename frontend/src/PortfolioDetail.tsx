@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { api } from "./api";
+import { LedgerPanel } from "./LedgerPanel";
 import { LineagePanel } from "./LineagePanel";
 import { currencyView, groupHoldings, kindTag, sortHoldings, type DisplayCurrency, type GroupBy, type SortKey } from "./logic";
 import { money, percent } from "./format";
@@ -23,6 +24,7 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
   const [p, setP] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0); // bumped after a ledger change so this page reloads
   const [sortKey, setSortKey] = useState<SortKey>("value");
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
   const [groupBy, setGroupBy] = useState<GroupBy>("none");
@@ -61,7 +63,7 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
     return () => {
       active = false;
     };
-  }, [portfolioId]);
+  }, [portfolioId, version]);
 
   async function onTick() {
     setBusy(true);
@@ -158,6 +160,8 @@ export function PortfolioDetail({ portfolioId, onBack, onOpen, onTrade, onSecuri
         <Tile label="Volatility" value={fmtPct(m.volatility_pct)} />
         <Tile label="S&P 500 return" value={fmtPct(m.benchmark_return_pct)} />
       </div>
+
+      {p.kind === "real" && <LedgerPanel portfolioId={p.id} onChanged={() => setVersion((v) => v + 1)} />}
 
       <div className="card section">
         <div className="page-head" style={{ marginBottom: 8 }}>

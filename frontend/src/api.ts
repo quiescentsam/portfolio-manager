@@ -3,6 +3,10 @@ import type {
   CreatePortfolioInput,
   PortfolioDetail,
   PortfolioSummary,
+  AccountRow,
+  HistoryRow,
+  LedgerTx,
+  NewLedgerTx,
   SecurityPrices,
   StrategyInfo,
   TradeInput,
@@ -48,6 +52,15 @@ export const api = {
   createCopy: (id: number, input: CopyInput) =>
     request<PortfolioSummary>(`/portfolios/${id}/copies`, { method: "POST", body: JSON.stringify(input) }),
   getFamily: (id: number) => request<PortfolioSummary[]>(`/portfolios/${id}/family`),
+  listAccounts: (id: number) => request<AccountRow[]>(`/portfolios/${id}/accounts`),
+  listTransactions: (id: number) => request<LedgerTx[]>(`/portfolios/${id}/transactions`),
+  addTransaction: (id: number, body: NewLedgerTx) =>
+    request<LedgerTx>(`/portfolios/${id}/transactions`, { method: "POST", body: JSON.stringify(body) }),
+  patchTransaction: (txId: number, body: Partial<NewLedgerTx>) =>
+    request<LedgerTx>(`/transactions/${txId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteTransaction: (txId: number) => request<void>(`/transactions/${txId}`, { method: "DELETE" }),
+  undoLast: (id: number) => request<{ undone_entry: number; action: string }>(`/portfolios/${id}/undo`, { method: "POST" }),
+  history: (id: number) => request<HistoryRow[]>(`/portfolios/${id}/history`),
   getSecurityPrices: (symbol: string) =>
     request<SecurityPrices>(`/securities/${encodeURIComponent(symbol)}/prices`),
   listWatchlist: (asOf?: string) =>

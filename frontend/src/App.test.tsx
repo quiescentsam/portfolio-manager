@@ -135,8 +135,8 @@ describe("portfolio detail", () => {
     await userEvent.type(screen.getByLabelText(/symbol/i), "msft");
     await userEvent.type(screen.getByLabelText(/quantity/i), "5");
     await userEvent.type(screen.getByLabelText(/^price/i), "100");
-    await userEvent.clear(screen.getByLabelText(/date/i));
-    await userEvent.type(screen.getByLabelText(/date/i), "2026-01-02");
+    await userEvent.clear(screen.getByLabelText(/^date$/i));
+    await userEvent.type(screen.getByLabelText(/^date$/i), "2026-01-02");
     await userEvent.click(screen.getByRole("button", { name: /add trade/i }));
 
     await waitFor(() => expect(addTrade).toHaveBeenCalledTimes(1));
@@ -386,5 +386,55 @@ describe("sidebar and currency view", () => {
     expect(screen.getByText(/USD holdings: 105\.00 USD/)).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText(/show in/i), "CAD");
     expect(screen.getByText(/needs an FX rate/)).toBeInTheDocument();
+  });
+});
+
+describe("ledger: transactions on a real portfolio", () => {
+  const realSummary = { ...summary, kind: "real" as const };
+  const realDetail: PortfolioDetail = { ...detail, kind: "real", end_date: null, holdings: [], trades: [], snapshots: [] };
+  const opening = {
+    id: 1, type: "opening_balance" as const, date: "2026-01-01", account_id: 1, to_account_id: null, symbol: null,
+    currency: "CAD" as const, quantity: null, price: null, fee: 0, amount: 1000, amount2: null, currency2: null,
+    ratio: null, notes: null, revision: 1,
+  };
+
+  beforeEach(() => {
+    vi.spyOn(api, "listPortfolios").mockResolvedValue([realSummary]);
+    vi.spyOn(api, "getPortfolio").mockResolvedValue(realDetail);
+    vi.spyOn(api, "listAccounts").mockResolvedValue([{ id: 1, name: "Main", type: "non-registered", institution: null, base_currency: "CAD" }]);
+    vi.spyOn(api, "history").mockResolvedValue([]);
+  });
+
+  it("lists the opening balance from the ledger", async () => {
+    vi.spyOn(api, "listTransactions").mockResolvedValue([opening]);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+    expect(await screen.findByRole("cell", { name: "Opening balance" })).toBeInTheDocument();
+  });
+
+  it("adds a fee entry through the ledger", async () => {
+    vi.spyOn(api, "listTransactions").mockResolvedValue([opening]);
+    const add = vi.spyOn(api, "addTransaction").mockResolvedValue({ ...opening, id: 2, type: "fee", amount: 30 });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+    await userEvent.selectOptions(await screen.findByLabelText(/^entry type$/i), "fee");
+    await userEvent.clear(screen.getByLabelText(/^entry date$/i));
+    await userEvent.type(screen.getByLabelText(/^entry date$/i), "2026-01-03");
+    await userEvent.type(screen.getByLabelText(/^entry amount$/i), "30");
+    await userEvent.click(screen.getByRole("button", { name: /add entry/i }));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    expect(add.mock.calls[0][1]).toMatchObject({ type: "fee", amount: 30, account_id: 1 });
+  });
+
+  it("undo calls the ledger undo for this portfolio", async () => {
+    vi.spyOn(api, "listTransactions").mockResolvedValue([opening]);
+    const undo = vi.spyOn(api, "undoLast").mockResolvedValue({ undone_entry: 1, action: "add" });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("row", { name: /Momentum A/ }));
+    await screen.findByRole("heading", { name: "Momentum A" });
+    await userEvent.click(await screen.findByRole("button", { name: /undo last change/i }));
+    await waitFor(() => expect(undo).toHaveBeenCalledWith(1));
   });
 });
