@@ -41,3 +41,5 @@ docs/AUDIT.md
 
 # Sample Data
 sample-data/*
+# App run files (process IDs from scripts/start.sh)
+.run/
