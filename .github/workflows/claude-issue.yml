@@ -1,0 +1,44 @@
+# Name shown in the Actions tab
+name: Claude Implements Assigned Issues
+
+# WHEN to run
+on:
+  issues:
+    types: [assigned]        # only when an issue gets assigned to someone
+
+jobs:
+  claude-implement:          # one job, any name you like
+    runs-on: ubuntu-latest   # the GitHub-hosted Linux machine
+    timeout-minutes: 10      # kill the run if it takes longer than 20 min
+
+    # WHAT the job is allowed to do with your repo
+    permissions:
+      contents: write        # push the new branch and commits
+      pull-requests: write   # open the pull request
+      issues: write          # comment on the issue
+      id-token: write        # lets the action authenticate with GitHub
+
+    steps:
+      # Step 1: copy your repo's code onto the runner
+      - uses: actions/checkout@v4
+
+      # Step 2: run Claude Code
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # your Claude subscription token, read from the GitHub secret
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+          # only start when the issue is assigned to this user
+          assignee_trigger: "quiescentsam"
+
+          # the instructions Claude follows
+          prompt: |
+            Implement the changes described in issue #${{ github.event.issue.number }}.
+            Make the smallest change that satisfies it and run the tests.
+            Create a branch, commit, and open a pull request (not a draft).
+            Put "Closes #${{ github.event.issue.number }}" in the PR description.
+            Never push to the default branch or merge the PR yourself.
+
+          # extra options passed to Claude Code
+          claude_args: |
+            --max-turns 5
