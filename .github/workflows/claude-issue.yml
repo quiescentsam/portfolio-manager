@@ -41,4 +41,4 @@ jobs:
 
           # extra options passed to Claude Code
           claude_args: |
-            --max-turns 5
+            --max-turns 15
