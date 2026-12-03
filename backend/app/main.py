@@ -308,7 +308,7 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict:
-        return {"status": "ok", "os": platform.system()}
+        return {"status": "ok", "os": platform.system(), "time": datetime.now().strftime("%H:%M:%S")}
 
     def latest_snapshot(session, portfolio: Portfolio) -> Snapshot | None:
         return session.execute(
