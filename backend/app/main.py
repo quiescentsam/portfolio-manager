@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import platform
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -307,7 +308,7 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict:
-        return {"status": "ok"}
+        return {"status": "ok", "os": platform.system()}
 
     def latest_snapshot(session, portfolio: Portfolio) -> Snapshot | None:
         return session.execute(

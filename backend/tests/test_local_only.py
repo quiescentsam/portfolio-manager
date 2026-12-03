@@ -1,3 +1,5 @@
+import platform
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -24,7 +26,7 @@ def client(app):
 def test_health_is_reachable_on_loopback(client):
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json() == {"status": "ok", "os": platform.system()}
 
 
 @pytest.mark.parametrize("host", ["evil.example", "192.168.1.5", "example.com:8000"])
